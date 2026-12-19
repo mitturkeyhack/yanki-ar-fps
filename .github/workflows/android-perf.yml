@@ -42,8 +42,6 @@ jobs:
           sed -i "s|from '../utils/BufferGeometryUtils.js'|from './BufferGeometryUtils.js'|g" "$VENDOR_DIR/GLTFLoader.js"
           cp node_modules/@mediapipe/tasks-vision/vision_bundle.mjs "$VENDOR_DIR/mediapipe/vision_bundle.js"
           cp node_modules/@mediapipe/tasks-vision/wasm/* "$VENDOR_DIR/mediapipe/wasm/"
-          curl -fSL "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite" \
-            -o "$VENDOR_DIR/mediapipe/efficientdet_lite0.tflite"
           curl -fSL --retry 3 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" \
             -o "$VENDOR_DIR/mediapipe/pose.task"
           ls -lh "$VENDOR_DIR" "$VENDOR_DIR/mediapipe" "$VENDOR_DIR/mediapipe/wasm"
@@ -65,7 +63,7 @@ jobs:
           sed -i '/^ *debug { *$/a\            applicationIdSuffix = ".sync"' app/build.gradle.kts
           grep -q 'applicationIdSuffix = ".sync"' app/build.gradle.kts
           sed -i 's/android:label="YANKI AR"/android:label="YANKI Sync"/' app/src/main/AndroidManifest.xml
-          sed -i "s/versionCode = 3$/versionCode = $((2000 + GITHUB_RUN_NUMBER))/; s/versionName = \"1.2.0\"/versionName = \"2.0.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
+          sed -i "s/versionCode = 3$/versionCode = $((2100 + GITHUB_RUN_NUMBER))/; s/versionName = \"1.2.0\"/versionName = \"2.1.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
           sed -i '/^ *debug { *$/a\            signingConfig = null' app/build.gradle.kts
           gradle assembleDebug --no-daemon --stacktrace
           mkdir -p "$RUNNER_TEMP/sync-stage"
@@ -80,6 +78,9 @@ jobs:
       - name: Smoke test offline assets with a synthetic camera
         run: |
           npm install --prefix "$RUNNER_TEMP/qa" playwright-core@1.55.0 --no-audit --no-fund
+          curl -fsSL --retry 2 'https://storage.googleapis.com/mediapipe-assets/pose.jpg' -o "$RUNNER_TEMP/person.jpg"
+          curl -fsSL --retry 2 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=800&q=80' -o "$RUNNER_TEMP/room.jpg"
+          curl -fsSL --retry 2 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=800&q=80' -o "$RUNNER_TEMP/sofa.jpg"
           NODE_PATH="$RUNNER_TEMP/qa/node_modules" node tests/smoke.cjs
 
       - name: Stage unsigned Sync build for private signing

@@ -29,7 +29,7 @@ function client(id,team,host=false){
       unionGrids,
       see(rgb){
         state.camReady=true;state.aiState='ready';lastResult=performance.now();
-        showDetections({detections:[{rgb,boundingBox:{originX:240,originY:110,width:160,height:160}}]},640,360);
+        showDetections({detections:[{verified:true,rgb,boundingBox:{originX:240,originY:110,width:160,height:160}}]},640,360);
       },
       receive:window.onYankiUdpPacket})
   `,ctx);

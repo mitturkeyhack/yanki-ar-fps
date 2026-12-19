@@ -61,11 +61,22 @@ async function tests(){
   state.aiState='ready';
   let sent=0;
   detectorWorker={postMessage(){sent++}};
-  const response={data:{detections:[{boundingBox:{originX:250,originY:80,width:140,height:200}}]}};
+  const response={data:{detections:[{verified:true,boundingBox:{originX:250,originY:80,width:140,height:200}}]}};
   const first=runHumanDetectionFrame();
   await new Promise(setImmediate);
   await runHumanDetectionFrame();assert.equal(sent,1);
-  detectorWorker.onmessage(response);await first;assert.ok(state.aimLock);
+  detectorWorker.onmessage(response);await first;assert.equal(state.aimLock,null);
+  clock+=215;showDetections(response.data,640,360);assert.ok(state.aimLock);
+  showDetections({detections:[]},640,360);assert.equal(state.aimLock,null);
+  const box=response.data.detections[0];
+  for(let i=0;i<4;i++) showDetections({detections:[{boundingBox:box.boundingBox}]},640,360);
+  assert.equal(state.aimLock,null);
+  state.settings.aiSens=.9;
+  for(let i=1;i<=3;i++){clock+=210;showDetections(response.data,640,360);assert.equal(!!state.aimLock,i===3)}
+  showDetections({detections:[box,box]},640,360);assert.equal(state.aimLock,null);
+  state.settings.aiSens=.8;
+  for(let i=0;i<2;i++){clock+=200;showDetections(response.data,640,360)}
+  assert.ok(state.aimLock);
   loop(clock+=401);assert.equal(state.aimLock,null);
   video.currentTime++;
   const pending=runHumanDetectionFrame();

@@ -33,27 +33,41 @@ const server=http.createServer((req,res)=>{
     await page.click('#btnCombatMenu');await page.waitForSelector('#scrLobby');
     await page.setViewportSize({width:1152,height:720});
     await save('tablet');
-    // Load the real offline pose WASM and process a test bitmap.
-    const pose=await page.evaluate(async()=>{
-      const worker=new Worker('detector-worker.js');
-      return new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(Error('pose timeout')),25000);
-        worker.onerror=e=>reject(Error(e.message));
-        worker.onmessage=async({data})=>{
-          if(data.error)return reject(Error(data.error));
-          if(data.ready){
-            const canvas=new OffscreenCanvas(480,270);
-            canvas.getContext('2d').fillRect(0,0,480,270);
-            const frame=canvas.transferToImageBitmap();
-            worker.postMessage({frame,time:100},[frame]);
-          } else {
-            clearTimeout(timer);worker.terminate();resolve(Array.isArray(data.detections));
-          }
-        };
-        worker.postMessage({pose:new URL('vendor/mediapipe/pose.task',location.href).href,wasmRoot:new URL('vendor/mediapipe/wasm',location.href).href});
-      });
-    });
-    if (!pose||errors.length) throw Error('UI or detector failed: '+errors.join(','));
+    const photos=['person','room','sofa'].map(name=>'data:image/jpeg;base64,'+
+      fs.readFileSync(process.env.RUNNER_TEMP+'/'+name+'.jpg').toString('base64'));
+    const counts=await page.evaluate(async photos=>{
+      const counts=[];
+      for (const photo of photos) {
+        const img=new Image();img.src=photo;await img.decode();
+        const canvas=document.createElement('canvas');
+        canvas.width=640;canvas.height=Math.round(640*img.height/img.width);
+        const ctx=canvas.getContext('2d');
+        const worker=new Worker('detector-worker.js');
+        const send=(data,transfer=[])=>new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>reject(Error('pose timeout')),25000);
+          worker.onerror=e=>reject(Error(e.message));
+          worker.onmessage=({data})=>{
+            clearTimeout(timer);
+            data.error ? reject(Error(data.error)) : resolve(data);
+          };
+          worker.postMessage(data,transfer);
+        });
+        await send({pose:new URL('vendor/mediapipe/pose.task',location.href).href,
+          wasmRoot:new URL('vendor/mediapipe/wasm',location.href).href});
+        const hits=[];
+        for(let i=0;i<4;i++){
+          ctx.drawImage(img,i-2,0,canvas.width+2,canvas.height);
+          const frame=await createImageBitmap(canvas);
+          const r=await send({frame,time:100+200*i,threshold:.8,ranked:i>=2},[frame]);
+          hits.push(r.detections.filter(d=>d.verified && (i<2 || d.rgb?.length===3)).length);
+        }
+        worker.terminate();counts.push(hits);
+      }
+      return counts;
+    },photos);
+    console.log('Pose counts (person, room, sofa)',JSON.stringify(counts));
+    if(counts[0].some(n=>n<1)||counts.slice(1).flat().some(Boolean)||errors.length)
+      throw Error('UI or detector failed: '+errors.join(','));
     console.log('PASS: lobby, armory, combat, tablet, pose worker');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

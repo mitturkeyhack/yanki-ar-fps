@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI Sync 2.0</title>
+  <title>YANKI Sync 2.1</title>
   <style>
     :root {
       --bg: #070a10;
@@ -284,7 +284,7 @@
             </svg>
           </div>
           <div>
-            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.0</span></div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.1</span></div>
             <div class="mono" style="font-size:10px;color:#94a3b8;">TAKIM ÇATIŞMASI　 /　 1v1 – 4v4</div>
           </div>
         </div>
@@ -477,11 +477,11 @@
         </div>
 
         <div class="field">
-          <label>AI İnsan Algılama Hassasiyeti</label>
+          <label>İnsan doğrulama</label>
           <select id="cfgAiSens">
-            <option value="0.24">Yüksek (Uzak Mesafe)</option>
-            <option value="0.34" selected>Dengeli (Önerilen)</option>
-            <option value="0.46">Sıkı (Net Hedef)</option>
+            <option value="0.7">Uzak · 2 kare</option>
+            <option value="0.8" selected>Dengeli · 2 kare</option>
+            <option value="0.9">Sıkı · 3 kare</option>
           </select>
         </div>
       </div>
@@ -622,6 +622,7 @@
     </div>
   </section>
 
+  <script src="./pose-check.js"></script>
   <script type="module">
     import * as THREE from './vendor/three.module.min.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
@@ -663,7 +664,7 @@
       camReady: false,
       camStream: null,
       aiState: 'idle', // idle | loading | ready | fallback
-      aiPeople: [],    // [{ sx, sy, sw, sh, headRect, score, distM }]
+      aiPeople: [],    // [{ sx, sy, sw, sh, headRect, color }]
       aimLock: null,   // { person, headshot }
       peers: new Map(),
       settings: {
@@ -672,7 +673,7 @@
         maxHp: 100,
         dmgMult: 1.0,
         hsMult: 2.0,
-        mode:'free', aiSens: 0.34,
+        mode:'free', aiSens: 0.8,
       },
       simTarget: { x: 0.52, y: 0.50, vx: 0.08, hp: 100, respawn: 0 },
     };
@@ -897,7 +898,7 @@
       localStorage.setItem('yanki_quality',quality);
     };
     const palette={red:'Kırmızı',orange:'Turuncu',yellow:'Sarı',green:'Yeşil',cyan:'Turkuaz',blue:'Mavi',purple:'Mor',pink:'Pembe',black:'Siyah',white:'Beyaz'};
-    let shirt='', detectorMode='', lastColor='', consecutive=0, lastColorTime=-Infinity;
+    let shirt='', priorPose=null, consecutive=0;
     const competitive=()=>state.settings.mode==='ranked';
     const validShirt=k=>typeof k==='string' && Object.prototype.hasOwnProperty.call(palette,k);
     $('shirt').innerHTML='<option value="">Üst rengim…</option>'+Object.entries(palette)
@@ -1585,17 +1586,12 @@
     const ovCtx = arOverlay.getContext('2d');
     let aiDetector = null, detectorWorker = null;
     let lastVideoTime = -1, lastAnalysis = -Infinity, lastResult = -Infinity;
-    let streamVersion = 0, trackingVersion = 0, busy = false, appliedThreshold;
-    const threshold = () => Number(state.settings.aiSens) || 0.34;
+    let streamVersion = 0, trackingVersion = 0, busy = false, localPatch;
+    const threshold = () => [0.7,0.8,0.9].includes(state.settings.aiSens) ? state.settings.aiSens : .8;
     const wasmRoot = new URL('./vendor/mediapipe/wasm', location.href).href;
-    function detectorOptions(delegate) {
-      return {
-        baseOptions: {modelAssetPath: new URL('./vendor/mediapipe/efficientdet_lite0.tflite', location.href).href, delegate},
-        runningMode: 'VIDEO', scoreThreshold: threshold(), maxResults: 5, categoryAllowlist: ['person']
-      };
-    }
+    const pose = new URL('./vendor/mediapipe/pose.task',location.href).href;
     function clearDetection() {
-      lastColor=''; consecutive=0;
+      priorPose=null; consecutive=0;
       state.aiPeople = [];
       state.aimLock = null;
       $('crosshair').className = '';
@@ -1617,25 +1613,15 @@
       console.warn('Worker unavailable, reducing detection rate:', reason);
       detectorWorker?.terminate();
       detectorWorker = null;
-      if (competitive()) {
-        resetTracking();
-        state.aiState='fallback';
-        $('arStatusPill').textContent='RENK ANALİZİ AÇILAMADI';
-        return;
-      }
       state.aiState = 'loading';
       resetTracking();
       try {
         const mp = await import('./vendor/mediapipe/vision_bundle.js');
         const files = await mp.FilesetResolver.forVisionTasks(wasmRoot);
-        const options = detectorOptions('GPU');
-        try {
-          aiDetector = await mp.ObjectDetector.createFromOptions(files, options);
-        } catch {
-          options.baseOptions.delegate = 'CPU';
-          aiDetector = await mp.ObjectDetector.createFromOptions(files, options);
-        }
-        appliedThreshold = options.scoreThreshold;
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=8;
+        localPatch=canvas.getContext('2d',{willReadFrequently:true});
+        aiDetector=await mp.PoseLandmarker.createFromOptions(files,YankiPose.options(pose));
         detectorReady();
       } catch (err) {
         console.warn('MediaPipe init failed:', err);
@@ -1646,15 +1632,6 @@
       }
     }
     function initHumanAI() {
-      if (detectorMode!==state.settings.mode) {
-        detectorWorker?.terminate();
-        detectorWorker=null;
-        aiDetector?.close?.();
-        aiDetector=null;
-        detectorMode=state.settings.mode;
-        state.aiState='idle';
-        resetTracking();
-      }
       if (state.aiState === 'ready') return detectorReady();
       if (state.aiState === 'loading') return;
       state.aiState = 'loading';
@@ -1676,8 +1653,7 @@
           clearTimeout(timer);
           detectorReady();
         };
-        const pose=competitive()?new URL('./vendor/mediapipe/pose.task',location.href).href:null;
-        worker.postMessage({wasmRoot,pose,options:detectorOptions('CPU')});
+        worker.postMessage({wasmRoot,pose});
       } catch (e) { useLocalDetector(e); }
     }
 
@@ -1731,7 +1707,7 @@
           else resolve(data);
         };
         try {
-          worker.postMessage({frame, time, threshold: threshold()}, [frame]);
+          worker.postMessage({frame, time, threshold: threshold(), ranked:competitive()}, [frame]);
         } catch (e) {
           clearTimeout(timer);
           frame.close();
@@ -1762,21 +1738,18 @@
           vw = frame.width; vh = frame.height;
           result = await detectInWorker(detectorWorker, frame, time);
         } else {
-          const value = threshold();
-          if (value !== appliedThreshold) {
-            await aiDetector.setOptions({scoreThreshold: value});
-            appliedThreshold = value;
-          }
-          if (version !== trackingVersion) return;
-          result = aiDetector.detectForVideo(video, time);
+          const raw=aiDetector.detectForVideo(video,time);
+          result={detections:raw.landmarks.map(points=>
+            YankiPose.describe(points,video,threshold(),competitive() && localPatch)).filter(Boolean)};
         }
         if (version !== trackingVersion) return;
         analysisMs = Math.round(performance.now() - time);
-        if (analysisMs > 400) return;
+        if (analysisMs > 400) { clearDetection(); return; }
         lastResult = time;
         showDetections(result, vw, vh);
       } catch (e) {
         clearDetection();
+        if (version!==trackingVersion) return;
         if (detectorWorker) await useLocalDetector(e);
         else console.warn('Detection failed', e);
       } finally {
@@ -1795,49 +1768,37 @@
       const people = [];
       for (const d of dets) {
         const bb = d.boundingBox;
-        if (!bb) continue;
+        if (!bb || d.verified!==true) continue;
         const sx = bb.originX * scale + offX;
         const sy = bb.originY * scale + offY;
         const sw = bb.width * scale;
         const sh = bb.height * scale;
-        if (sw < 26 || sh < 44) continue;
-        const score = d.categories && d.categories[0] ? d.categories[0].score : 0.5;
-        // Estimate rough distance assuming ~1.7m standing human height
-        const distM = Math.max(1, Math.min(25, Math.round((oh * 0.85) / Math.max(40, sh) * 1.9)));
-        const headW = sw * 0.54;
-        const headH = sh * 0.24;
-        const headX = sx + (sw - headW) * 0.5;
-        const headY = sy;
-        people.push({ color:colorOf(d.rgb), sx, sy, sw, sh, headX, headY, headW, headH, score, distM });
+        if (!(sw>=14 && sh>=18)) continue;
+        const headW=(d.head?.width||0)*scale, headH=(d.head?.height||0)*scale;
+        const headX=d.head?.originX*scale+offX, headY=d.head?.originY*scale+offY;
+        people.push({color:colorOf(d.rgb),sx,sy,sw,sh,headX,headY,headW,headH});
       }
       state.aiPeople = people;
 
-      // Check center crosshair lock on any detected real person
-      const cx = ow * 0.5, cy = oh * 0.5;
-      let locked = null;
-      for (const p of people) {
-        const pad = 12;
-        if (cx >= p.headX - pad && cx <= p.headX + p.headW + pad && cy >= p.headY - pad && cy <= p.headY + p.headH + pad) {
-          locked = { person: p, headshot: true };
-          break;
+      const cx=ow/2, cy=oh/2, now=performance.now();
+      const inside=(x,y,w,h)=>cx>=x && cx<=x+w && cy>=y && cy<=y+h;
+      const candidates=people.filter(p=>inside(p.sx,p.sy,p.sw,p.sh) ||
+        (!competitive() && inside(p.headX,p.headY,p.headW,p.headH)));
+      let locked=null;
+      const p=candidates.length===1 ? candidates[0] : null;
+      if (p && (!competitive() || (matchedPeer(p.color) && people.filter(q=>q.color===p.color).length===1))) {
+        const prev=priorPose;
+        const overlap=prev && Math.max(0,Math.min(p.sx+p.sw,prev.sx+prev.sw)-Math.max(p.sx,prev.sx)) *
+          Math.max(0,Math.min(p.sy+p.sh,prev.sy+prev.sh)-Math.max(p.sy,prev.sy));
+        const same=prev && now-prev.at<650 && prev.mode===state.settings.mode &&
+          prev.level===threshold() && (!competitive() || prev.color===p.color) &&
+          overlap/(p.sw*p.sh+prev.sw*prev.sh-overlap)>.35;
+        consecutive=same ? consecutive+1 : 1;
+        priorPose={...p,at:now,mode:state.settings.mode,level:threshold()};
+        if (consecutive>=(threshold()===.9?3:2)) {
+          locked={person:p,headshot:!competitive() && inside(p.headX,p.headY,p.headW,p.headH)};
         }
-        if (cx >= p.sx - pad && cx <= p.sx + p.sw + pad && cy >= p.sy - pad && cy <= p.sy + p.sh + pad) {
-          locked = { person: p, headshot: false };
-          break;
-        }
-      }
-      if (locked && people.some(p => p!==locked.person && cx>=p.sx-12 && cx<=p.sx+p.sw+12 &&
-          cy>=p.sy-12 && cy<=p.sy+p.sh+12)) locked=null;
-      if (competitive()) {
-        const now=performance.now();
-        const color=locked?.person.color || '';
-        const match=matchedPeer(color);
-        consecutive=match && lastColor===color && now-lastColorTime<750 ? consecutive+1 : match?1:0;
-        lastColor=color;
-        lastColorTime=now;
-        if (!match || consecutive<2 || people.filter(p=>p.color===color).length!==1) locked=null;
-        else locked.headshot=false;
-      }
+      } else {priorPose=null;consecutive=0;}
       state.aimLock = locked;
 
       const ch = $('crosshair'), lt = $('lockTag');
@@ -1846,7 +1807,7 @@
         lt.style.display = 'block';
         lt.style.background = locked.headshot ? 'rgba(251,191,36,.92)' : 'rgba(239,68,68,.90)';
         lt.style.color = locked.headshot ? '#140c02' : '#fff';
-        lt.textContent = competitive() ? (palette[locked.person.color]+' · '+matchedPeer(locked.person.color).user) : locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN HEDEF · ${locked.person.distM}m`;
+        lt.textContent = competitive() ? (palette[locked.person.color]+' · '+matchedPeer(locked.person.color).user) : locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN DOĞRULANDI`;
       } else {
         ch.className = '';
         lt.style.display = 'none';
@@ -2076,7 +2037,7 @@
       state.settings.maxHp = Number($('cfgMaxHp').value) || 100;
       state.settings.dmgMult = Number($('cfgDmgMult').value) || 1.0;
       state.settings.hsMult = Number($('cfgHsMult').value) || 2.0;
-      state.settings.aiSens = Number($('cfgAiSens').value) || 0.34;
+      state.settings.aiSens = Number($('cfgAiSens').value) || 0.8;
       for (const p of roster.values()) {
         p.hp = p.hp===oldMax ? state.settings.maxHp : Math.min(p.hp,state.settings.maxHp);
       }
@@ -2284,10 +2245,10 @@
           const chosen = state.aimLock && pickActiveEnemyPeer();
           const enemyColor = state.team === 'blue' ? '#fb923c' : '#38bdf8';
           for (const p of state.aiPeople) {
-            if (!competitive() && !state.aimLock) continue;
+            if (!state.aimLock) continue;
             const isLocked = state.aimLock && state.aimLock.person === p;
             const boxCol = isLocked ? (state.aimLock.headshot ? '#fbbf24' : '#ef4444') : enemyColor;
-            if (competitive() && !isLocked) continue;
+            if (!isLocked) continue;
             drawBrackets(ovCtx, p.sx, p.sy, p.sw, p.sh, boxCol, isLocked ? 3.2 : 2.2);
 
             // Overhead Name + Live HP Bar
