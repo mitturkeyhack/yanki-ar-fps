@@ -937,7 +937,7 @@
         $(id).classList.toggle('on',state.settings.mode===mode);
       }
       $('shirt').hidden=!competitive();
-      $('shirt').value=shirt;
+      if ($('shirt').value!==shirt) $('shirt').value=shirt;
       $('modeNote').textContent=rosterIssue() || (competitive()?'Gövde rengiyle eşleşir · Emin değilse puan vermez.':'');
     }
     function setMode(mode) {
@@ -2207,10 +2207,12 @@
     let lastDraw=0;
     let lastT = performance.now();
     function loop(now) {
-      if (state.screen==='combat' && (cmbRen || detectorWorker) && now-lastDraw<1000/profile()[5]-.5) {
+      const interval=1000/profile()[5];
+      const capped=state.screen==='combat' && (cmbRen || detectorWorker);
+      if (capped && now-lastDraw<interval-.5) {
         requestAnimationFrame(loop);return;
       }
-      lastDraw=now;
+      lastDraw=capped && now-lastDraw<2*interval ? lastDraw+interval : now;
       if (!stats.hidden && state.screen === 'combat' && !document.hidden) samplePerformance(now);
       else statsStart = 0;
       const dt = Math.min(0.05, (now - lastT) / 1000);

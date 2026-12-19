@@ -42,7 +42,9 @@ const server=http.createServer((req,res)=>{
         worker.onmessage=async({data})=>{
           if(data.error)return reject(Error(data.error));
           if(data.ready){
-            const frame=await createImageBitmap(new OffscreenCanvas(480,270));
+            const canvas=new OffscreenCanvas(480,270);
+            canvas.getContext('2d').fillRect(0,0,480,270);
+            const frame=canvas.transferToImageBitmap();
             worker.postMessage({frame,time:100},[frame]);
           } else {
             clearTimeout(timer);worker.terminate();resolve(Array.isArray(data.detections));
