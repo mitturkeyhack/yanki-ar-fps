@@ -1,0 +1,78 @@
+// Run with node tests/perf.cjs. Exercise the shipped game loop with a deterministic
+// clock and stand-ins for the DOM, audio, native bridge and inference worker.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const root = fs.existsSync('index.html') ? '.' : 'android-app/app/src/main/assets';
+const html = fs.readFileSync(root + '/index.html','utf8');
+const source = html.split('<script type="module">')[1].split('</script>')[0]
+  .replace(/^\s*import .* from .*;$/gm,'');
+const noop=()=>{};
+const elements=new Map();
+class Element extends EventTarget {
+  style={}; dataset={}; classList={toggle:noop,add:noop,remove:noop};
+  getContext(){return {clearRect:noop}}
+  querySelectorAll(){return []}
+  appendChild(){} prepend(){} remove(){}
+  getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id)}
+  createElement(){return new Element()}
+}
+let audioBuffers=0;
+class Audio {
+  sampleRate=48000;currentTime=0;
+  createBuffer(_,n){audioBuffers++;return {getChannelData:()=>new Float32Array(n)}}
+  createBufferSource(){return {connect:noop,start:noop}}
+  createBiquadFilter(){return {frequency:{},connect:noop}}
+  createGain(){return {gain:{setValueAtTime:noop,exponentialRampToValueAtTime:noop},connect:noop}}
+}
+const win=Object.assign(new Element(),{innerWidth:900,innerHeight:480,devicePixelRatio:3,AudioContext:Audio});
+const ctx={window:win,document:new Element(),navigator:{},GLTFLoader:class{},console,
+  performance:{now:()=>ctx.clock},clock:0,location:{href:'https://appassets.androidplatform.net/assets/index.html'},
+  requestAnimationFrame:noop,localStorage:{getItem:noop},setTimeout:noop,clearTimeout:noop,
+  setInterval:noop,setImmediate,URL,Event,assert,bufferCount:()=>audioBuffers,
+  createImageBitmap:async()=>({width:640,height:360,close:noop})};
+async function tests(){
+  const fire=(type,id=1)=>btnFire.dispatchEvent(Object.assign(new Event(type),{pointerId:id}));
+  state.screen='combat';state.camReady=true;
+  const counts=[];
+  for(const fps of [60,45,30,15,10]){
+    state.mag=30;state.nextShotAt=0;clock=0;fire('pointerdown');
+    for(let i=0;i<2*fps;i++)loop(clock=i*1000/fps);
+    counts.push(30-state.mag);fire('pointerup');
+  }
+  console.log('AR-7 / 2s at 60,45,30,15,10 fps:', counts);
+  assert.deepEqual(counts,[22,22,22,22,20]);
+  assert.equal(bufferCount(),1);
+  state.mag=30;clock=3000;fire('pointerdown');loop(clock=6000);loop(clock=6001);
+  assert.equal(state.mag,28);
+  fire('pointercancel');loop(clock=7000);assert.equal(state.mag,28);
+  fire('pointerdown');window.dispatchEvent(new Event('blur'));loop(clock=8000);
+  assert.equal(state.mag,27);
+  startReload();loop(clock=9349);assert.equal(state.mag,27);
+  loop(clock=9350);assert.equal(state.mag,30);
+  let sizes=0;
+  const renderer={domElement:{},getPixelRatio(){return this.ratio},setDrawingBufferSize(w,h,d){
+    this.ratio=d;this.domElement={width:Math.floor(w*d),height:Math.floor(h*d)};sizes++;
+  }};
+  for(let i=0;i<100;i++)fitRenderer(renderer,1280,800);
+  const {width,height}=renderer.domElement;
+  assert.equal(sizes,1);assert.ok(width*height<=1500000);
+  Object.assign(video,{readyState:3,currentTime:1,videoWidth:1280,videoHeight:720});
+  state.aiState='ready';
+  let sent=0;
+  detectorWorker={postMessage(){sent++}};
+  const response={data:{detections:[{boundingBox:{originX:250,originY:80,width:140,height:200}}]}};
+  const first=runHumanDetectionFrame();
+  await new Promise(setImmediate);
+  await runHumanDetectionFrame();assert.equal(sent,1);
+  detectorWorker.onmessage(response);await first;assert.ok(state.aimLock);
+  loop(clock+=401);assert.equal(state.aimLock,null);
+  video.currentTime++;
+  const pending=runHumanDetectionFrame();
+  await new Promise(setImmediate);assert.equal(sent,2);
+  stopRearCamera();detectorWorker.onmessage(response);await pending;
+  assert.equal(state.aimLock,null);assert.equal(state.aiPeople.length,0);
+  console.log('PASS: audio reuse, stall, release, reload, sizing, frame backlog, stale results');
+}
+vm.runInNewContext(source+'\n('+tests.toString()+')()',ctx)
+  .catch(e=>{console.error(e);process.exitCode=1});
