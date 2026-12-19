@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI AR FPS v1.2</title>
+  <title>YANKI AR FPS v1.3 Sync Test</title>
   <style>
     :root {
       --bg: #070a10;
@@ -449,7 +449,7 @@
         <div style="display:flex;gap:6px;">
           <button id="btnCombatMenu" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;">☰ LOBİ</button>
           <button id="btnCombatArmory" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;">SİLAH</button>
-          <button id="btnHitSelfTest" class="btn btn-red" style="padding:7px 10px;font-size:11px;">VURULMA TESTİ</button>
+          <button id="btnHitSelfTest" class="btn btn-red" style="padding:7px 10px;font-size:11px;">EFEKT TESTİ</button>
         </div>
 
         <div class="score-pill glass mono">
@@ -463,6 +463,10 @@
         </div>
       </div>
 
+      <div style="position:absolute;left:12px;top:85px;z-index:16;display:grid;gap:4px">
+        <span id="netStatus" class="glass mono" style="font-size:10px;padding:4px 8px;color:white"></span>
+        <select hidden id="targetList" aria-label="Rakibi elle seç" style="max-width:185px;background:#151b26;color:white;padding:8px;border-radius:8px"></select>
+      </div>
       <output id="perfStats" hidden class="glass mono" style="position:absolute;left:12px;top:55px;z-index:15;padding:5px;font-size:11px;pointer-events:none"></output>
       <div id="feedBox" class="mono"></div>
 
@@ -518,7 +522,7 @@
     ];
 
     const state = {
-      id: 'P' + Math.random().toString(36).slice(2, 7).toUpperCase(),
+      id: 'P' + Math.random().toString(36).slice(2,12).padEnd(10,'0').toUpperCase(),
       user: localStorage.getItem('yanki_user') || 'Efe',
       room: localStorage.getItem('yanki_room') || '4826',
       team: 'blue',
@@ -650,26 +654,6 @@
       if (nativeBridge && nativeBridge.sendUdp) nativeBridge.sendUdp(JSON.stringify(obj));
     }
 
-    function sendMyState() {
-      sendUdp({
-        kind: 'STATE',
-        user: state.user,
-        team: state.team,
-        isHost: state.isHost,
-        wep: state.wep.name,
-        hp: Math.round(state.hp),
-        maxHp: state.settings.maxHp,
-        alive: state.alive,
-        eliminated: state.eliminated,
-        inCombat: state.screen === 'combat',
-      });
-    }
-
-    function broadcastHostSettings() {
-      if (!state.isHost) return;
-      sendUdp({ kind: 'SETTINGS', settings: state.settings, hostName: state.user });
-    }
-
     function updateRulesSummaryUI() {
       const s = state.settings;
       const deathTxt = s.deathMode === 'exit' ? 'Ölünce Oyundan Çık' : 'Maçta Yeniden Doğ';
@@ -694,6 +678,14 @@
     function updateEliminatedBannerUI() {
       const ban = $('eliminatedBanner');
       const playBtn = $('btnPlayAR');
+      const win = state.blueScore===state.orangeScore ? 'BERABERE' : state.blueScore>state.orangeScore ? 'MAVİ KAZANDI' : 'TURUNCU KAZANDI';
+      if (ended || !online() || (!state.alive && !state.eliminated)) {
+        ban.classList.add('hidden');
+        playBtn.disabled = true;
+        playBtn.textContent = ended ? win+' · '+state.blueScore+' – '+state.orangeScore :
+          !online() ? 'KURUCU BEKLENİYOR' : 'YENİDEN DOĞUŞ BEKLENİYOR';
+        return;
+      }
       if (!state.eliminated) {
         ban.classList.add('hidden');
         playBtn.disabled = false;
@@ -729,116 +721,317 @@
       }
     }
 
-    function rejoinCombatNow() {
-      if (state.eliminated) {
-        if (state.settings.rejoinPolicy === 'off') return;
-        if (Date.now() < state.rejoinUnlockAt) return;
-        state.eliminated = false;
-        state.eliminatedBy = '';
-        state.alive = true;
-        state.hp = state.settings.maxHp;
-        sendUdp({ kind: 'REJOIN', user: state.user, team: state.team });
-      } else {
-        state.alive = true;
-        state.hp = state.settings.maxHp;
-      }
+    // Only the designated room owner mutates the roster, HP and scores.
+    // This is a trusted local game. IDs route packets, they do not authenticate users.
+    const weapons = new Map(ARSENAL.map(w => [w.id, w]));
+    const idOK = id => typeof id === 'string' && /^P[A-Z0-9]{5,16}$/.test(id);
+    const cleanName = name => String(name || 'Oyuncu').replace(/[<>&]/g,'').slice(0,14);
+    const online = () => state.isHost || (!!hostId && received>0 && performance.now() - lastSync < 4000);
+    let hostId = '', session = '', round = 0, revision = 0, received = 0, lastSync = 0;
+    let activeSelection = 0, serial = 0, life = 0, deadline = 0, selected = '', optionsKey = '', joining = false;
+    let blue = 0, orange = 0, ended = false, previousRoom = '';
+    const roster = new Map(), ammo = new Map(), snapshots = new Map();
+    const targetList = $('targetList');
+    targetList.onchange = () => {
+      selected = targetList.value;
+      activeSelection = state.peers.get(selected)?.life || 0;
+      endFire();
+      resetTracking();
+    };
+    function player(id, user, team, weapon) {
+      return {id, user:cleanName(user), team, weapon, hp:state.settings.maxHp, life:1,
+        active:false, last:performance.now(), seen:0, lastShot:0, unlock:0, auto:false};
+    }
+    function revive(p) {
+      p.hp = state.settings.maxHp;
+      p.life++;
+      p.auto = false;
+      p.unlock = 0;
+      p.lastShot = 0;
+    }
+    function resetEquipment() {
+      ammo.clear();
       state.mag = state.wep.mag;
       state.res = state.wep.res;
       state.reloadT = -1;
+      state.nextShotAt = 0;
+      endFire();
+      resetTracking();
+      selected = '';
+      targetList.value = '';
       $('downedOverlay').style.display = 'none';
       $('bloodVignette').style.opacity = '0';
-      updateEliminatedBannerUI();
-      gotoScreen('combat');
-      sendMyState();
     }
-
-    function applyNewRound(hostName) {
-      state.blueScore = 0;
-      state.orangeScore = 0;
+    function openSession() {
+      const key = [state.room,state.id,state.isHost].join('/');
+      if (previousRoom === key && (state.isHost || online())) return;
+      previousRoom = key;
+      manualTargets=false;
+      roster.clear();
+      snapshots.clear();
+      state.peers.clear();
+      hostId = state.isHost ? state.id : '';
+      session = state.isHost ? state.id + '-' + Date.now().toString(36) : '';
+      round = state.isHost ? 1 : 0;
+      revision = received = deadline = life = lastSync = 0;
+      state.blueScore = state.orangeScore = blue = orange = 0;
       state.timer = 240;
-      state.eliminated = false;
-      state.eliminatedBy = '';
       state.alive = true;
       state.hp = state.settings.maxHp;
-      $('downedOverlay').style.display = 'none';
-      $('bloodVignette').style.opacity = '0';
-      for (const p of state.peers.values()) {
-        p.alive = true;
-        p.eliminated = false;
-        p.hp = state.settings.maxHp;
-      }
-      updateEliminatedBannerUI();
-      renderLobby();
-      updateCombatHud();
-      pushFeed(`★ ${hostName || 'Kurucu'} yeni tur başlattı! Herkes canlandı.`, 'sky');
+      state.eliminated = joining = ended = false;
+      resetEquipment();
+      if (state.isHost) roster.set(state.id,player(state.id,state.user,state.team,state.wep.id));
     }
-
-    window.onYankiUdpPacket = (raw) => {
-      try {
-        const m = JSON.parse(raw);
-        if (m.room !== state.room || m.from === state.id) return;
-
-        if (m.kind === 'STATE' || m.kind === 'HELLO') {
-          state.peers.set(m.from, {
-            id: m.from,
-            user: m.user || 'Oyuncu',
-            team: m.team || 'orange',
-            isHost: !!m.isHost,
-            wep: m.wep || 'AR-7',
-            hp: typeof m.hp === 'number' ? m.hp : state.settings.maxHp,
-            maxHp: m.maxHp || state.settings.maxHp,
-            alive: m.alive !== false,
-            eliminated: !!m.eliminated,
-            inCombat: !!m.inCombat,
-            last: performance.now(),
-          });
-          if (state.screen === 'lobby') renderLobby();
-        } else if (m.kind === 'SETTINGS' && m.settings) {
-          if (!state.isHost) {
-            const oldMax = state.settings.maxHp;
-            Object.assign(state.settings, m.settings);
-            if (state.screen === 'lobby' && !state.eliminated && state.hp === oldMax) {
-              state.hp = state.settings.maxHp;
-            }
-            updateRulesSummaryUI();
-            updateEliminatedBannerUI();
-          }
-        } else if (m.kind === 'HIT') {
-          const targetedMe = (m.targetId && m.targetId === state.id) || (!m.targetId && m.targetTeam === state.team);
-          if (targetedMe && state.screen === 'combat' && state.alive) {
-            applyRedDamage(m.dmg || 30, m.attacker || 'Rakip', m.wep || 'AR-7', !!m.headshot);
-          }
-        } else if (m.kind === 'ELIMINATED') {
-          const p = state.peers.get(m.from);
-          if (p) { p.hp = 0; p.alive = false; p.eliminated = true; p.inCombat = false; }
-          if (m.victimTeam === 'blue') state.orangeScore++; else state.blueScore++;
-          updateCombatHud();
-          if (state.screen === 'lobby') renderLobby();
-          pushFeed(`☠ ${m.victim} oyundan elendi! (${m.attacker} · ${m.wep})`, m.victimTeam === 'blue' ? 'orange' : 'sky');
-        } else if (m.kind === 'REJOIN') {
-          const p = state.peers.get(m.from);
-          if (p) { p.alive = true; p.eliminated = false; p.hp = state.settings.maxHp; p.inCombat = true; }
-          if (state.screen === 'lobby') renderLobby();
-          pushFeed(`↻ ${m.user} savaşa tekrar bağlandı!`, m.team === 'blue' ? 'sky' : 'orange');
-        } else if (m.kind === 'NEW_ROUND') {
-          applyNewRound(m.hostName);
+    function newHostRound() {
+      if (!state.isHost) return;
+      round++;
+      blue = orange = deadline = 0;
+      ended = false;
+      for (const p of roster.values()) revive(p);
+      publish();
+    }
+    function expireRound() {
+      if (deadline && performance.now() >= deadline) ended = true;
+      return ended;
+    }
+    // A compact complete snapshot repairs missing packets on the next heartbeat.
+    function publish(hit = null) {
+      if (!state.isHost || !session) return;
+      const now = performance.now();
+      expireRound();
+      const rows = [];
+      for (const p of roster.values()) {
+        if (p.id !== state.id && now - p.last > 7000) continue;
+        rows.push([p.id,p.user,p.team,p.weapon,p.hp,p.life,p.active,
+          p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto]);
+      }
+      const packet = {kind:'SYNC2',session,round,rev:++revision,rows,blue,orange,hit,
+        seconds:ended ? 0 : deadline ? Math.ceil((deadline-now)/1000) : 240,
+        settings:state.settings};
+      snapshots.set(packet.rev,now);
+      for (const [rev,sent] of snapshots) {
+        if (now-sent<2500 && snapshots.size<=256) break;
+        snapshots.delete(rev);
+      }
+      sendUdp(packet);
+      sync(packet);
+    }
+    function request(kind, fields={}) {
+      const m = {kind,hostId,session,round,life,base:received,num:++serial,...fields,from:state.id};
+      if (state.isHost) handleRequest(m);
+      else sendUdp(m);
+    }
+    function sendMyState() {
+      if (state.screen === 'login') return;
+      request('PRESENCE2',{user:state.user,team:state.team,weapon:state.wep.id,
+        active:state.screen === 'combat', rejoin:joining});
+    }
+    function handleRequest(m) {
+      if (!state.isHost || !session || !idOK(m.from) || !Number.isSafeInteger(m.num) || m.num<1) return;
+      const now = performance.now();
+      let p = roster.get(m.from);
+      if (m.kind === 'PRESENCE2') {
+        if ((m.hostId && m.hostId !== state.id) || (m.session && m.session !== session)) return;
+        if (!weapons.has(m.weapon) || !['blue','orange'].includes(m.team)) return;
+        if (p && m.num <= p.seen) return;
+        if (!p) {
+          if ([...roster.values()].filter(r=>r.team===m.team && now-r.last<=7000).length>=4) return;
+          p = player(m.from,m.user,m.team,m.weapon);
+          roster.set(p.id,p);
         }
-      } catch {}
-    };
-
-    // Periodic heartbeat + host settings sync + rejoin countdown refresh
-    setInterval(() => {
-      if (state.screen === 'lobby' || state.screen === 'combat') {
-        sendMyState();
-        if (state.isHost) broadcastHostSettings();
-        const now = performance.now();
-        for (const [k, p] of state.peers) if (now - p.last > 7000) state.peers.delete(k);
-        if (state.screen === 'lobby') {
-          renderLobby();
-          if (state.eliminated) updateEliminatedBannerUI();
+        if (p.id!==state.id && now-p.last>7000 &&
+            [...roster.values()].filter(r=>r.team===p.team && now-r.last<=7000).length>=4) return;
+        const changed = !p.seen || p.active!==m.active || p.weapon!==m.weapon || now-p.last>4000;
+        if (!deadline && !ended && p.team!==m.team &&
+            [...roster.values()].filter(r=>r.team===m.team && now-r.last<=7000).length<4) p.team=m.team;
+        p.last = now;
+        p.seen = m.num;
+        p.weapon = m.weapon;
+        p.user = cleanName(m.user);
+        p.active = m.active === true;
+        const rejoin = m.rejoin && m.session===session && m.round===round && m.life===p.life &&
+          !p.hp && !p.auto && state.settings.rejoinPolicy!=='off' && now>=p.unlock && !expireRound();
+        if (rejoin) revive(p);
+        if (p.active && p.hp && !deadline && !ended) deadline = now + 240000;
+        if (changed || rejoin || !m.session || p.id===state.id) publish();
+        return;
+      }
+      if (m.kind!=='SHOT2' || m.hostId!==state.id || m.session!==session ||
+          m.round!==round || !deadline || expireRound() || !p || !p.active || !p.hp ||
+          p.life!==m.life || m.num<=p.lastShot || now-p.last>4000 || m.weapon!==p.weapon) return;
+      // Reuse the host clock: a delayed datagram cannot outlive its snapshot.
+      if (!snapshots.has(m.base) || now-snapshots.get(m.base)>2500) return;
+      const victim = roster.get(m.target);
+      if (!victim || !victim.active || !victim.hp || victim.team===p.team ||
+          victim.life!==m.targetLife || now-victim.last>4000) return;
+      p.lastShot = m.num;
+      const w = weapons.get(p.weapon);
+      const hs = m.headshot === true;
+      const damage = Math.min(victim.hp, Math.max(1,Math.round(w.dmg * state.settings.dmgMult *
+        (hs ? state.settings.hsMult : 1))));
+      victim.hp -= damage;
+      if (!victim.hp) {
+        if (p.team==='blue') blue++; else orange++;
+        victim.auto = state.settings.deathMode==='respawn';
+        victim.unlock = now + (victim.auto ? 3000 : 2100 + 1000*getRejoinCooldownSec());
+      }
+      publish({by:p.id,to:victim.id,damage,hs});
+    }
+    function refreshTargets() {
+      const enemies = [...state.peers.values()].filter(p=>p.team!==state.team && p.alive && p.inCombat);
+      const key = JSON.stringify(enemies.map(p=>[p.id,p.user,p.life]));
+      if (optionsKey!==key) {
+        optionsKey = key;
+        if (!enemies.some(p=>p.id===selected && p.life===activeSelection)) selected='';
+        targetList.innerHTML = '<option value="">Rakip seç</option>' + enemies.map(p=>
+          '<option value="'+p.id+'">'+p.user+' · '+p.id.slice(-3)+'</option>').join('');
+        targetList.value = selected;
+      }
+      targetList.hidden = !online() || (!manualTargets && state.peers.size<=1) || ended;
+      $('netStatus').textContent = !online() ? 'KURUCU BEKLENİYOR' : ended ? 'TUR BİTTİ' :
+        !targetList.hidden ? 'ELLE SEÇİM' : enemies.length ? '1v1' : 'RAKİP BEKLENİYOR';
+    }
+    let manualTargets = false;
+    function pickActiveEnemyPeer() {
+      if (!online() || ended || (!manualTargets && state.peers.size!==1)) return null;
+      const p = manualTargets ? state.peers.get(selected) : state.peers.values().next().value;
+      return p && p.alive && p.inCombat && p.team!==state.team ? p : null;
+    }
+    function sync(m) {
+      if (!Number.isInteger(m.seconds) || m.seconds<0 || m.seconds>240 ||
+          ![m.blue,m.orange].every(x=>Number.isSafeInteger(x) && x>=0)) return;
+      if (m.from!==hostId || m.session!==session || !Number.isSafeInteger(m.rev) || m.rev<=received ||
+          !Number.isSafeInteger(m.round) || m.round<round || !Array.isArray(m.rows) || m.rows.length>8 ||
+          !m.rows.every(r=>Array.isArray(r) && idOK(r[0]) && weapons.has(r[3]) &&
+            ['blue','orange'].includes(r[2]) && Number.isFinite(r[7]) &&
+            Number.isFinite(r[4]) && r[4]>=0 && Number.isSafeInteger(r[5]))) return;
+      const me = m.rows.find(r=>r[0]===state.id);
+      if (!me || !m.rows.some(r=>r[0]===hostId)) return;
+      const changedRound = m.round!==round, changedLife = me[5]!==life;
+      const wasAlive = state.alive;
+      received=m.rev;
+      lastSync=performance.now();
+      round=m.round;
+      life=me[5];
+      if (!state.isHost) {
+        for (const k of Object.keys(state.settings)) {
+          if (typeof m.settings?.[k]===typeof state.settings[k]) state.settings[k]=m.settings[k];
         }
       }
-    }, 1000);
+      state.blueScore=m.blue;
+      state.orangeScore=m.orange;
+      state.timer=m.seconds;
+      ended = m.seconds===0;
+      state.hp=me[4];
+      state.alive=state.hp>0;
+      state.eliminated=!state.alive && !me[8];
+      state.rejoinUnlockAt=Date.now()+me[7];
+      if (state.team!==me[2]) setTeam(me[2]);
+      if (changedRound || changedLife) {
+        resetEquipment();
+        state.eliminatedBy='';
+        if (changedRound) { manualTargets=false; joining=false; }
+      }
+      state.peers.clear();
+      for (const [id,user,team,weapon,hp,gen,active] of m.rows) {
+        if (id!==state.id) state.peers.set(id,{id,user:cleanName(user),team,life:gen,
+          wep:weapons.get(weapon).name,hp,maxHp:state.settings.maxHp,alive:hp>0,
+          eliminated:!hp,isHost:id===hostId,inCombat:active});
+      }
+      if (state.peers.size>1 && !manualTargets) {
+        manualTargets=true;
+        endFire();
+        resetTracking();
+      }
+      refreshTargets();
+      const hit=m.hit;
+      if (hit && state.screen==='combat') {
+        if (hit.to===state.id) damageFeedback(hit.damage,state.peers.get(hit.by)?.user||'Rakip',hit.hs);
+        if (hit.by===state.id) {
+          const target=state.peers.get(hit.to);
+          if (target) {
+            showHitMarker(hit.hs);
+            pushFeed(target.user+' −'+hit.damage+' · '+target.hp+' HP'+(target.alive?'':' · ELENDİ'),'orange');
+          }
+        }
+      }
+      if (!state.alive && state.screen==='combat') {
+        endFire();
+        $('downedOverlay').style.display='flex';
+        $('downedBig').textContent=me[8]?'VURULDUN':'ELENDİN';
+        if (wasAlive) state.eliminatedBy=hit?.to===state.id ? state.peers.get(hit.by)?.user||'Rakip' : 'Rakip';
+        $('downedTxt').textContent=state.eliminatedBy;
+        $('downedSub').textContent=me[8]?'YENİDEN DOĞUŞ':'LOBİYE DÖNÜLÜYOR';
+        $('downedFoot').textContent=me[8]?Math.ceil(me[7]/1000)+' sn':'';
+        if (state.eliminated && wasAlive) {
+          const generation=life, match=session;
+          setTimeout(()=>{
+            if (session===match && life===generation && state.eliminated && state.screen==='combat') gotoScreen('lobby');
+          },2100);
+        }
+      }
+      if (ended) {
+        $('downedOverlay').style.display='none';
+        endFire();
+        joining=false;
+        if (state.screen==='combat' || state.screen==='armory') gotoScreen('lobby');
+      }
+      $('lblTime').textContent=String(Math.floor(state.timer/60)).padStart(2,'0')+':'+String(state.timer%60).padStart(2,'0');
+      updateCombatHud();
+      if (state.screen==='lobby') {
+        if (!state.isHost) updateRulesSummaryUI();
+        renderLobby();
+        updateEliminatedBannerUI();
+      }
+      if (joining && state.alive && !ended) {
+        joining=false;
+        gotoScreen('combat');
+      }
+    }
+    window.onYankiUdpPacket = raw => {
+      if (state.screen==='login') return;
+      try {
+        const m=JSON.parse(raw);
+        if (m.room!==state.room || !idOK(m.from) || m.from===state.id) return;
+        if (state.isHost) return handleRequest(m);
+        if (m.kind!=='SYNC2') return;
+        if (!hostId && Number.isSafeInteger(m.rev) && m.rev>0 && typeof m.session==='string' && m.session.startsWith(m.from+'-') &&
+            Array.isArray(m.rows) && m.rows.some(r=>r[0]===state.id) && m.rows.some(r=>r[0]===m.from)) {
+          hostId=m.from;
+          session=m.session;
+        }
+        sync(m);
+      } catch (error) { console.warn('Oda paketi işlenemedi',error); }
+    };
+    function heartbeat() {
+      if (state.screen==='login') return;
+      if (state.isHost) {
+        const now=performance.now();
+        for (const [id,p] of roster) {
+          if (id!==state.id && now-p.last>60000) roster.delete(id);
+          else if (!p.hp && p.auto && now>=p.unlock && !expireRound()) revive(p);
+        }
+      }
+      sendMyState();
+      if (!online()) {
+        selected='';
+        targetList.value='';
+        refreshTargets();
+        updateEliminatedBannerUI();
+      }
+    }
+    setInterval(heartbeat,1000);
+
+    function rejoinCombatNow() {
+      if (!online() || ended) return;
+      if (!state.alive) {
+        if (!state.eliminated || state.settings.rejoinPolicy==='off' || Date.now()<state.rejoinUnlockAt) return;
+        joining=true;
+        sendMyState();
+        return;
+      }
+      gotoScreen('combat');
+    }
 
     // =========================================================================
     // 4. THREE.JS ULTRA-CLEAN AAA PBR .GLB RENDERER (ZERO STATIC NOISE!)
@@ -1244,6 +1437,8 @@
           break;
         }
       }
+      if (locked && people.some(p => p!==locked.person && cx>=p.sx-12 && cx<=p.sx+p.sw+12 &&
+          cy>=p.sy-12 && cy<=p.sy+p.sh+12)) locked=null;
       state.aimLock = locked;
 
       const ch = $('crosshair'), lt = $('lockTag');
@@ -1293,106 +1488,21 @@
       $('scOrange').textContent = String(state.orangeScore).padStart(2, '0');
     }
 
-    function applyRedDamage(dmg, attacker, wepName, headshot) {
-      if (!state.alive || state.hp <= 0) return;
-      state.hp = Math.max(0, state.hp - dmg);
+    function damageFeedback(dmg, attacker, headshot) {
       state.hitFlash = 1.0;
       $('bloodVignette').style.opacity = '0.96';
       playHitSound(true, headshot);
       vib(headshot ? 120 : 70);
 
-      // 360° Directional Red Hit Arc
-      const deg = [-65, -25, 0, 30, 70, 145, -140][Math.floor(Math.random()*7)];
-      const arc = $('dirHitArc');
-      arc.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
-      arc.style.opacity = '1';
-      clearTimeout(arc._t); arc._t = setTimeout(() => arc.style.opacity = '0', 750);
-
       // Camera Flinch Shake
       const cw = $('combatWrap');
       cw.classList.remove('flinch'); void cw.offsetWidth; cw.classList.add('flinch');
 
-      pushFeed(`${attacker} [${wepName}] -${Math.round(dmg)} HP${headshot ? ' (KAFA!)' : ''}`, 'red');
-      updateCombatHud();
-      sendMyState();
-
-      if (state.hp <= 0) {
-        endFire();
-        state.alive = false;
-        sendUdp({
-          kind: 'ELIMINATED',
-          victim: state.user,
-          victimId: state.id,
-          victimTeam: state.team,
-          attacker,
-          wep: wepName,
-          headshot,
-        });
-        if (state.team === 'blue') state.orangeScore++; else state.blueScore++;
-        updateCombatHud();
-
-        const killerStr = `${attacker} · ${wepName}${headshot ? ' (KAFA VURUŞU)' : ''}`;
-        $('downedTxt').textContent = killerStr;
-        $('downedOverlay').style.display = 'flex';
-
-        if (state.settings.deathMode === 'exit') {
-          // EXIT GAME TO LOBBY + OPTIONAL REJOIN PER HOST SETTINGS!
-          $('downedSub').textContent = 'ELENDİN · BAĞLANTI KESİLDİ';
-          $('downedBig').textContent = 'OYUNDAN ÇIKILIYOR';
-          $('downedFoot').textContent = state.settings.rejoinPolicy === 'off'
-            ? 'Lobiye dönülüyor (Tekrar bağlanma kapalı)...'
-            : 'Lobiye dönülüyor (Tekrar bağlanabilirsin)...';
-
-          state.eliminated = true;
-          state.eliminatedBy = killerStr;
-          const cdSec = getRejoinCooldownSec();
-          state.rejoinUnlockAt = Date.now() + cdSec * 1000 + 2100;
-          sendMyState();
-
-          setTimeout(() => {
-            if (state.screen === 'combat' && state.eliminated) {
-              $('downedOverlay').style.display = 'none';
-              $('bloodVignette').style.opacity = '0';
-              gotoScreen('lobby');
-              updateEliminatedBannerUI();
-              sendMyState();
-            }
-          }, 2100);
-        } else {
-          // CLASSIC IN-COMBAT RESPAWN MODE
-          $('downedSub').textContent = 'SİNYAL KESİLDİ';
-          $('downedBig').textContent = 'VURULDUN';
-          let sec = 3;
-          $('downedFoot').innerHTML = `Yeniden doğuluyor: <strong>${sec}</strong> sn`;
-          const iv = setInterval(() => {
-            sec--;
-            if (sec <= 0 || state.screen !== 'combat') {
-              clearInterval(iv);
-              state.hp = state.settings.maxHp;
-              state.alive = true;
-              $('downedOverlay').style.display = 'none';
-              $('bloodVignette').style.opacity = '0';
-              updateCombatHud();
-              sendMyState();
-            } else {
-              $('downedFoot').innerHTML = `Yeniden doğuluyor: <strong>${sec}</strong> sn`;
-            }
-          }, 1000);
-        }
-      }
-    }
-
-    function pickActiveEnemyPeer() {
-      const enemyTeam = state.team === 'blue' ? 'orange' : 'blue';
-      const enemies = [...state.peers.values()].filter(p => p.team === enemyTeam);
-      // Prefer living enemy currently in combat!
-      const liveCombat = enemies.find(p => p.alive && p.inCombat);
-      if (liveCombat) return liveCombat;
-      return enemies.find(p => p.alive) || null;
+      pushFeed(attacker+' −'+dmg+' HP'+(headshot?' (KAFA!)':''),'red');
     }
 
     function fireWeapon(now, continuing = false) {
-      if (state.screen !== 'combat' || document.hidden || now < state.nextShotAt) return;
+      if (state.screen !== 'combat' || document.hidden || ended || now < state.nextShotAt) return;
       if (!state.alive || state.hp <= 0 || state.reloadT >= 0) return;
       if (state.mag <= 0) { startReload(); return; }
       state.mag--;
@@ -1405,29 +1515,12 @@
       playShot(state.wep);
       vib(20);
 
-      const enemyTeam = state.team === 'blue' ? 'orange' : 'blue';
-
       if (state.camReady && state.aiState === 'ready') {
-        // REAL ON-DEVICE AI HUMAN TARGETING!
-        if (state.aimLock && now - lastResult <= 400) {
-          const hs = state.aimLock.headshot;
-          const dmg = Math.max(1, Math.round(state.wep.dmg * state.settings.dmgMult * (hs ? state.settings.hsMult : 1.0)));
-          showHitMarker(hs);
-          const targetPeer = pickActiveEnemyPeer();
-          sendUdp({
-            kind: 'HIT',
-            targetId: targetPeer ? targetPeer.id : '',
-            targetTeam: enemyTeam,
-            dmg,
-            attacker: state.user,
-            wep: state.wep.name,
-            headshot: hs,
-          });
-          if (targetPeer) {
-            targetPeer.hp = Math.max(0, targetPeer.hp - dmg);
-            pushFeed(`${state.user} [${state.wep.name}] ▸ ${targetPeer.user} -${dmg} HP${hs ? ' (KAFA!)' : ''}`, hs ? 'red' : 'orange');
-          } else {
-            pushFeed(`${state.user} [${state.wep.name}] ▸ İNSAN HEDEF -${dmg} HP${hs ? ' (KAFA!)' : ''}`, hs ? 'red' : 'orange');
+        if (state.aimLock && now-lastResult<=400) {
+          const target=pickActiveEnemyPeer();
+          if (target && (manualTargets || state.aiPeople.length===1)) {
+            request('SHOT2',{target:target.id,targetLife:target.life,weapon:state.wep.id,
+              headshot:state.aimLock.headshot});
           }
         }
       } else if (!state.camReady) {
@@ -1439,7 +1532,7 @@
           st.hp -= dmg;
           if (st.hp <= 0) {
             st.respawn = 2.5;
-            if (state.team === 'blue') state.blueScore++; else state.orangeScore++;
+            // Local training never alters the room score.
             pushFeed(`${state.user} [${state.wep.name}] ✕ Rakip (Simülasyon)`, 'orange');
           }
         }
@@ -1482,10 +1575,9 @@
         renderLobby();
         sendMyState();
       }
-      if (name === 'armory') refreshArmoryModel();
+      if (name === 'armory') { sendMyState(); refreshArmoryModel(); }
       if (name === 'combat') {
-        state.alive = true;
-        if (state.hp <= 0) state.hp = state.settings.maxHp;
+        refreshTargets();
         startRearCamera();
         loadCombatWeapon();
         updateCombatHud();
@@ -1510,16 +1602,14 @@
     $('btnRoleJoin').onclick = () => setRole(false);
 
     $('btnEnterLobby').onclick = () => {
-      state.user = ($('inpUser').value || 'Oyuncu').trim();
+      state.user = cleanName($('inpUser').value.trim());
       state.room = ($('inpRoom').value || '4826').trim();
-      state.hp = state.settings.maxHp;
-      state.alive = true;
-      state.eliminated = false;
+      openSession();
       localStorage.setItem('yanki_user', state.user);
       localStorage.setItem('yanki_room', state.room);
       $('lblRoom').textContent = state.room;
       gotoScreen('lobby');
-      if (state.isHost) broadcastHostSettings();
+      refreshTargets();
     };
 
     function renderLobby() {
@@ -1577,30 +1667,31 @@
 
     $('btnModalSave').onclick = () => {
       if (!state.isHost) return;
+      const oldMax = state.settings.maxHp;
       state.settings.deathMode = $('cfgDeathMode').value;
       state.settings.rejoinPolicy = $('cfgRejoin').value;
       state.settings.maxHp = Number($('cfgMaxHp').value) || 100;
       state.settings.dmgMult = Number($('cfgDmgMult').value) || 1.0;
       state.settings.hsMult = Number($('cfgHsMult').value) || 2.0;
       state.settings.aiSens = Number($('cfgAiSens').value) || 0.34;
-      if (!state.eliminated) state.hp = state.settings.maxHp;
+      for (const p of roster.values()) {
+        p.hp = p.hp===oldMax ? state.settings.maxHp : Math.min(p.hp,state.settings.maxHp);
+      }
       updateRulesSummaryUI();
       updateEliminatedBannerUI();
-      broadcastHostSettings();
+      publish();
       $('settingsModal').classList.add('hidden');
     };
 
     const triggerHostNewRound = () => {
       if (!state.isHost) return;
-      applyNewRound(state.user);
-      sendUdp({ kind: 'NEW_ROUND', hostName: state.user });
-      broadcastHostSettings();
+      newHostRound();
       $('settingsModal').classList.add('hidden');
     };
     $('btnModalNewRound').onclick = triggerHostNewRound;
     $('btnHostNewRound').onclick = triggerHostNewRound;
 
-    $('btnBackLogin').onclick = () => { stopRearCamera(); gotoScreen('login'); };
+    $('btnBackLogin').onclick = () => { joining=false; stopRearCamera(); gotoScreen('login'); };
     $('btnOpenArmory').onclick = () => gotoScreen('armory');
     $('btnPlayAR').onclick = rejoinCombatNow;
     $('btnBannerRejoin').onclick = rejoinCombatNow;
@@ -1608,12 +1699,17 @@
     $('btnEquipAndFight').onclick = rejoinCombatNow;
     $('btnCombatMenu').onclick = () => gotoScreen('lobby');
     $('btnCombatArmory').onclick = () => gotoScreen('armory');
-    $('btnHitSelfTest').onclick = () => applyRedDamage(Math.round(35 * state.settings.dmgMult), 'Test Rakibi', 'AR-7', false);
+    $('btnHitSelfTest').onclick = () => damageFeedback(0, 'Efekt testi', false);
 
     // Build 8-weapon Armory strip
     const strip = $('armStrip');
     function selectWeapon(w) {
-      state.wep = w; state.mag = w.mag; state.res = w.res; state.reloadT = -1;
+      ammo.set(state.wep.id,{mag:state.mag,res:state.res});
+      state.wep = w;
+      const saved = ammo.get(w.id);
+      state.mag = saved?.mag ?? w.mag;
+      state.res = saved?.res ?? w.res;
+      state.reloadT = -1;
       $('armTitle').innerHTML = `${w.name} <span style="font-size:12px;color:var(--muted);font-weight:600;">${w.ref}</span>`;
       $('armCat').textContent = `${w.cat} · ${w.mag} MERMİ`;
       $('bDmg').style.width = w.sDmg + '%';
@@ -1664,14 +1760,6 @@
     });
     $('btnAds').onclick = () => { state.ads = !state.ads; $('crosshair').style.opacity = state.ads ? '0.35' : '1'; $('btnAds').classList.toggle('btn-gold', state.ads); };
     $('btnReload').onclick = startReload;
-
-    // Match timer
-    setInterval(() => {
-      if (state.screen === 'combat') {
-        state.timer = state.timer > 0 ? state.timer - 1 : 240;
-        $('lblTime').textContent = `${String(Math.floor(state.timer/60)).padStart(2,'0')}:${String(state.timer%60).padStart(2,'0')}`;
-      }
-    }, 1000);
 
     // =========================================================================
     // 8. MAIN 60 FPS LOOP (ARMORY + AR COMBAT + AI HUMAN BOXES + BLOOD FADE)
@@ -1783,7 +1871,7 @@
             drawBrackets(ovCtx, sx-28, sy-46, 56, 108, '#fb923c', 2.5);
           }
         } else {
-          const enemyPeer = pickActiveEnemyPeer();
+          const chosen = state.aimLock && pickActiveEnemyPeer();
           const enemyColor = state.team === 'blue' ? '#fb923c' : '#38bdf8';
           for (const p of state.aiPeople) {
             const isLocked = state.aimLock && state.aimLock.person === p;
@@ -1800,8 +1888,9 @@
             // Overhead Name + Live HP Bar
             const lx = p.sx + p.sw * 0.5;
             const ly = Math.max(28, p.sy - 12);
+            const enemyPeer = isLocked && (manualTargets || state.aiPeople.length===1) ? chosen : null;
             const label = enemyPeer
-              ? `◉ ${enemyPeer.user} · ${Math.round(enemyPeer.hp)} HP · ${p.distM}m`
+              ? `SEÇİLİ · ${enemyPeer.user} · ${Math.round(enemyPeer.hp)} HP · ${p.distM}m`
               : `◉ İNSAN HEDEF · ${p.distM}m`;
             ovCtx.font = 'bold 11px monospace';
             const tw = Math.max(120, ovCtx.measureText(label).width + 20);
