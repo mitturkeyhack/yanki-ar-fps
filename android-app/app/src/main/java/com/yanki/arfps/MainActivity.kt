@@ -62,10 +62,10 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private var webLoaded = false
+    @Volatile private var webLoaded = false
 
     // Regular Wi-Fi LAN UDP Broadcast (works indoors when on same Wi-Fi)
-    private var udpSocket: DatagramSocket? = null
+    @Volatile private var udpSocket: DatagramSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     @Volatile private var running = false
 
@@ -73,9 +73,12 @@ class MainActivity : AppCompatActivity() {
     private var p2pManager: WifiP2pManager? = null
     private var p2pChannel: WifiP2pManager.Channel? = null
     private var p2pReceiver: BroadcastReceiver? = null
-    private var p2pServerSocket: ServerSocket? = null
-    private var p2pClientSocket: Socket? = null
-    private var p2pClientWriter: BufferedWriter? = null
+    @Volatile private var p2pServerSocket: ServerSocket? = null
+    @Volatile private var p2pClientSocket: Socket? = null
+    @Volatile private var p2pClientWriter: BufferedWriter? = null
+    @Volatile private var generation = 0
+    private var groupEndpoint = ""
+    private val serverClients = CopyOnWriteArrayList<Socket>()
     private val p2pServerWriters = CopyOnWriteArrayList<BufferedWriter>()
     @Volatile private var p2pConnected = false
     @Volatile private var p2pIsOwner = false
@@ -247,6 +250,7 @@ class MainActivity : AppCompatActivity() {
                                 pushDirectStatus("Wi-Fi Direct Aktif · Cihaz Aranıyor...", p2pConnected)
                                 discoverWifiDirectPeers(false)
                             } else {
+                                closeP2pSockets()
                                 pushDirectStatus("Wi-Fi Kapalı (Wi-Fi açın)", false)
                             }
                         }
@@ -284,7 +288,6 @@ class MainActivity : AppCompatActivity() {
                                     handleP2pConnectionInfo(info)
                                 }
                             } else {
-                                p2pConnected = false
                                 closeP2pSockets()
                                 pushDirectStatus("Wi-Fi Direct Aranıyor...", false)
                             }
@@ -299,7 +302,8 @@ class MainActivity : AppCompatActivity() {
                 registerReceiver(p2pReceiver, filter)
             }
 
-            // Start automatic peer discovery immediately!
+            // Connection broadcasts are not sticky on Android 10+.
+            checkExistingGroup()
             discoverWifiDirectPeers(false)
         } catch (_: Exception) {
             pushDirectStatus("Yerel Wi-Fi Modu", false)
@@ -348,44 +352,93 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (running) checkExistingGroup()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun checkExistingGroup() {
+        val channel = p2pChannel ?: return
+        if (!hasP2pPermission()) return
+        try {
+            p2pManager?.requestConnectionInfo(channel) { info ->
+                if (!running) return@requestConnectionInfo
+                if (info.groupFormed) handleP2pConnectionInfo(info)
+                else if (p2pConnected) closeP2pSockets()
+            }
+        } catch (_: SecurityException) {
+            pushDirectStatus("Yakın cihaz iznini kontrol et", false)
+        }
+    }
+
     private fun handleP2pConnectionInfo(info: WifiP2pInfo) {
         if (!info.groupFormed || info.groupOwnerAddress == null) return
-        p2pConnected = true
+        val ownerIp = info.groupOwnerAddress.hostAddress ?: return
+        val endpoint = "${info.isGroupOwner}:$ownerIp"
+        if (!running || (p2pConnected && groupEndpoint == endpoint)) return
+        closeP2pSockets()
+        groupEndpoint = endpoint
         p2pIsOwner = info.isGroupOwner
-        val ownerIp = info.groupOwnerAddress.hostAddress ?: "192.168.49.1"
-
-        if (info.isGroupOwner) {
-            pushDirectStatus("Wi-Fi Direct BAĞLI (Host · $ownerIp)", true)
-            startP2pRelayServer()
-        } else {
-            pushDirectStatus("Wi-Fi Direct BAĞLI (Oyuncu · $ownerIp)", true)
-            connectP2pRelayClient(ownerIp)
-        }
-    }
-
-    private fun startP2pRelayServer() {
+        p2pConnected = true
+        val epoch = generation
+        pushDirectStatus("Wi-Fi Direct grubu bağlı · Oda bekleniyor", true)
         ioExecutor.execute {
-            try {
-                p2pServerSocket?.close()
-                val ss = ServerSocket()
-                ss.reuseAddress = true
-                ss.bind(InetSocketAddress(P2P_TCP_PORT))
-                p2pServerSocket = ss
-                while (running && !ss.isClosed) {
-                    val client = ss.accept()
-                    client.tcpNoDelay = true
-                    ioExecutor.execute { handleP2pServerClient(client) }
+            var backoff = 400L
+            while (current(epoch)) {
+                try {
+                    if (info.isGroupOwner) serveGroup(epoch) else joinGroup(epoch, ownerIp)
+                    backoff = 400L
+                } catch (_: Exception) {
+                    if (!current(epoch)) break
+                    pushDirectStatus("Wi-Fi Direct veri bağlantısı yenileniyor", false)
                 }
-            } catch (_: Exception) {}
+                if (!current(epoch)) break
+                try { Thread.sleep(backoff) } catch (_: InterruptedException) { break }
+                backoff = (backoff * 2).coerceAtMost(4000L)
+            }
         }
     }
 
-    private fun handleP2pServerClient(sock: Socket) {
+    private fun current(epoch: Int) = running && p2pConnected && epoch == generation
+
+    private fun serveGroup(epoch: Int) {
+        ServerSocket().use { server ->
+            server.reuseAddress = true
+            synchronized(this) {
+                if (!current(epoch)) return
+                p2pServerSocket = server
+            }
+            server.bind(InetSocketAddress(P2P_TCP_PORT))
+            while (current(epoch)) {
+                val client = server.accept()
+                synchronized(this) {
+                    if (!current(epoch)) { client.close(); return }
+                    serverClients.add(client)
+                }
+                ioExecutor.execute {
+                    try {
+                        client.tcpNoDelay = true
+                        handleP2pServerClient(client,epoch)
+                    } finally {
+                        serverClients.remove(client)
+                        try { client.close() } catch (_: Exception) {}
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleP2pServerClient(sock: Socket, epoch: Int) {
         val writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
         val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
-        p2pServerWriters.add(writer)
+        synchronized(this) {
+            if (!current(epoch)) return
+            p2pServerWriters.add(writer)
+        }
+        pushDirectStatus("Wi-Fi Direct · Veri kanalı açık", true)
         try {
-            while (running && !sock.isClosed) {
+            while (current(epoch) && !sock.isClosed) {
                 val line = reader.readLine() ?: break
                 deliverPacketToWeb(line)
                 // Relay to all other Wi-Fi Direct phones in the group!
@@ -402,31 +455,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun connectP2pRelayClient(hostIp: String) {
-        ioExecutor.execute {
-            for (attempt in 1..6) {
-                if (!running || !p2pConnected) return@execute
-                try {
-                    p2pClientSocket?.close()
-                    val sock = Socket()
-                    sock.tcpNoDelay = true
-                    sock.connect(InetSocketAddress(hostIp, P2P_TCP_PORT), 2500)
-                    p2pClientSocket = sock
-                    p2pClientWriter = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
-                    val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
-                    while (running && !sock.isClosed) {
-                        val line = reader.readLine() ?: break
-                        deliverPacketToWeb(line)
+    private fun joinGroup(epoch: Int, hostIp: String) {
+        Socket().use { sock ->
+            sock.tcpNoDelay = true
+            synchronized(this) {
+                if (!current(epoch)) return
+                p2pClientSocket = sock
+            }
+            try {
+                sock.connect(InetSocketAddress(hostIp, P2P_TCP_PORT), 2500)
+                val writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                synchronized(this) {
+                    if (!current(epoch)) return
+                    p2pClientWriter = writer
+                }
+                pushDirectStatus("Wi-Fi Direct · Veri kanalı açık", true)
+                // No owner heartbeat means a broken channel, even without TCP EOF.
+                sock.soTimeout = 9000
+                while (current(epoch)) {
+                    val line = reader.readLine() ?: break
+                    if (current(epoch)) deliverPacketToWeb(line)
+                }
+            } finally {
+                synchronized(this) {
+                    if (p2pClientSocket === sock) {
+                        p2pClientWriter = null
+                        p2pClientSocket = null
                     }
-                    return@execute
-                } catch (_: Exception) {
-                    try { Thread.sleep(600) } catch (_: Exception) {}
                 }
             }
         }
     }
 
+    @Synchronized
     private fun closeP2pSockets() {
+        generation++
+        groupEndpoint = ""
+        p2pConnected = false
+        for (client in serverClients) try { client.close() } catch (_: Exception) {}
+        serverClients.clear()
         p2pServerWriters.clear()
         try { p2pClientSocket?.close() } catch (_: Exception) {}
         try { p2pServerSocket?.close() } catch (_: Exception) {}
@@ -567,7 +635,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startWifiDirectScan(autoPair: Boolean) {
-            runOnUiThread { discoverWifiDirectPeers(autoPair) }
+            runOnUiThread { checkExistingGroup(); discoverWifiDirectPeers(autoPair) }
         }
 
         @JavascriptInterface
