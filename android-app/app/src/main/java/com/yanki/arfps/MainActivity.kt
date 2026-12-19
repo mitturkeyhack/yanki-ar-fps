@@ -456,6 +456,7 @@ class MainActivity : AppCompatActivity() {
                 val packet = DatagramPacket(buf, buf.size)
                 while (running && !sock.isClosed) {
                     try {
+                        packet.length = buf.size
                         sock.receive(packet)
                         val msg = String(packet.data, 0, packet.length, Charsets.UTF_8)
                         deliverPacketToWeb(msg)
