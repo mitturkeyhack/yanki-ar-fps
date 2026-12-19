@@ -2,9 +2,18 @@ package com.yanki.arfps
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.NetworkInfo
 import android.net.wifi.WifiManager
+import android.net.wifi.WpsInfo
+import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pDevice
+import android.net.wifi.p2p.WifiP2pInfo
+import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -25,35 +34,60 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
 /**
- * YANKI AR FPS — Native Android Host Activity:
- * 1) Serves bundled Three.js + 8 real Blender PBR .glb weapons + armored FPS gloves from
- *    https://appassets.androidplatform.net/assets/index.html (true HTTPS origin for rear camera!)
- * 2) Auto-grants WebView rear-camera permission once Android CAMERA permission is approved
- * 3) Provides zero-server native Wi-Fi LAN UDP Broadcast bridge (port 47777) with MulticastLock
- *    so Android phones on the same Wi-Fi play 4v4 Team Match directly with <10ms latency
- * 4) Native Android haptic vibration for gunshots, headshots, and getting-hit feedback.
+ * YANKI AR FPS v1.1 — Native Android Host Activity:
+ * 1) Real Rear Camera via WebViewAssetLoader HTTPS origin
+ * 2) TRUE WI-FI DIRECT (WifiP2pManager): phones automatically discover & pair outdoors
+ *    WITHOUT any Wi-Fi router or internet! Includes P2P Group Owner TCP Relay (port 47778)
+ *    + automatic P2P Client socket connection + regular Wi-Fi UDP Broadcast (port 47777).
+ * 3) Native haptic vibration for gunshots, headshots, and getting-hit feedback.
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var webLoaded = false
+
+    // Regular Wi-Fi LAN UDP Broadcast (works indoors when on same Wi-Fi)
     private var udpSocket: DatagramSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
-    @Volatile private var udpRunning = false
-    private val ioExecutor = Executors.newSingleThreadExecutor()
+    @Volatile private var running = false
+
+    // True Wi-Fi Direct (WifiP2pManager — works outdoors with ZERO router!)
+    private var p2pManager: WifiP2pManager? = null
+    private var p2pChannel: WifiP2pManager.Channel? = null
+    private var p2pReceiver: BroadcastReceiver? = null
+    private var p2pServerSocket: ServerSocket? = null
+    private var p2pClientSocket: Socket? = null
+    private var p2pClientWriter: BufferedWriter? = null
+    private val p2pServerWriters = CopyOnWriteArrayList<BufferedWriter>()
+    @Volatile private var p2pConnected = false
+    @Volatile private var p2pIsOwner = false
+    @Volatile private var autoConnectWanted = false
+    @Volatile private var p2pStatusText = "Wi-Fi Direct Hazır"
+
+    private val ioExecutor = Executors.newCachedThreadPool()
 
     companion object {
-        private const val REQ_CAMERA = 1001
+        private const val REQ_PERMS = 1001
         private const val UDP_PORT = 47777
+        private const val P2P_TCP_PORT = 47778
         private const val APP_URL = "https://appassets.androidplatform.net/assets/index.html"
     }
 
@@ -85,8 +119,11 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest
-            ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+            ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                webLoaded = true
+                pushDirectStatus(p2pStatusText, p2pConnected)
             }
         }
 
@@ -97,21 +134,34 @@ class MainActivity : AppCompatActivity() {
                         it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
                             it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
                     }.toTypedArray()
-                    if (grants.isNotEmpty()) request.grant(grants)
-                    else request.deny()
+                    if (grants.isNotEmpty()) request.grant(grants) else request.deny()
                 }
             }
         }
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+        val needed = buildRequiredPermissions()
+        if (needed.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toTypedArray(), REQ_PERMS)
         } else {
-            webView.loadUrl(APP_URL)
+            bootAppAndNetworking()
         }
+    }
 
-        startWifiUdpArena()
+    private fun buildRequiredPermissions(): List<String> {
+        val list = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            list.add(Manifest.permission.CAMERA)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+                list.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                list.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }
+        return list
     }
 
     override fun onRequestPermissionsResult(
@@ -120,9 +170,20 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_CAMERA) {
-            webView.loadUrl(APP_URL)
+        if (requestCode == REQ_PERMS) {
+            if (!running) {
+                bootAppAndNetworking()
+            } else {
+                if (p2pManager == null) initWifiDirect() else discoverWifiDirectPeers(autoConnectWanted)
+            }
         }
+    }
+
+    private fun bootAppAndNetworking() {
+        running = true
+        webView.loadUrl(APP_URL)
+        startWifiUdpArena()
+        initWifiDirect()
     }
 
     private fun enableImmersiveFullscreen() {
@@ -133,6 +194,230 @@ class MainActivity : AppCompatActivity() {
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
+    // =========================================================================
+    // TRUE ANDROID WI-FI DIRECT (WifiP2pManager — Auto-Discover & Pair!)
+    // =========================================================================
+    private fun hasP2pPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun initWifiDirect() {
+        try {
+            p2pManager = getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
+            p2pChannel = p2pManager?.initialize(this, mainLooper, null)
+            if (p2pManager == null || p2pChannel == null) return
+
+            val filter = IntentFilter().apply {
+                addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
+                addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
+                addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+            }
+
+            p2pReceiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    when (intent.action) {
+                        WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
+                            val st = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1)
+                            if (st == WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
+                                pushDirectStatus("Wi-Fi Direct Aktif · Cihaz Aranıyor...", p2pConnected)
+                                discoverWifiDirectPeers(false)
+                            } else {
+                                pushDirectStatus("Wi-Fi Kapalı (Wi-Fi açın)", false)
+                            }
+                        }
+
+                        WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> {
+                            if (!hasP2pPermission()) return
+                            p2pManager?.requestPeers(p2pChannel) { peerList ->
+                                val arr = JSONArray()
+                                var firstAvailable: WifiP2pDevice? = null
+                                for (dev in peerList.deviceList) {
+                                    val obj = JSONObject().apply {
+                                        put("name", dev.deviceName ?: "Android Telefon")
+                                        put("address", dev.deviceAddress ?: "")
+                                        put("status", dev.status)
+                                    }
+                                    arr.put(obj)
+                                    if (firstAvailable == null && dev.status == WifiP2pDevice.AVAILABLE) {
+                                        firstAvailable = dev
+                                    }
+                                }
+                                pushPeersToWeb(arr.toString())
+
+                                if (autoConnectWanted && !p2pConnected && firstAvailable != null) {
+                                    autoConnectWanted = false
+                                    connectToP2pPeer(firstAvailable.deviceAddress)
+                                }
+                            }
+                        }
+
+                        WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
+                            @Suppress("DEPRECATION")
+                            val netInfo = intent.getParcelableExtra<NetworkInfo>(WifiP2pManager.EXTRA_NETWORK_INFO)
+                            if (netInfo?.isConnected == true) {
+                                p2pManager?.requestConnectionInfo(p2pChannel) { info: WifiP2pInfo ->
+                                    handleP2pConnectionInfo(info)
+                                }
+                            } else {
+                                p2pConnected = false
+                                closeP2pSockets()
+                                pushDirectStatus("Wi-Fi Direct Aranıyor...", false)
+                            }
+                        }
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(p2pReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(p2pReceiver, filter)
+            }
+
+            // Start automatic peer discovery immediately!
+            discoverWifiDirectPeers(false)
+        } catch (_: Exception) {
+            pushDirectStatus("Yerel Wi-Fi Modu", false)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun discoverWifiDirectPeers(autoPair: Boolean) {
+        if (!hasP2pPermission()) {
+            pushDirectStatus("Yakın Cihaz izni isteniyor...", false)
+            val perms = buildRequiredPermissions()
+            if (perms.isNotEmpty()) {
+                ActivityCompat.requestPermissions(this, perms.toTypedArray(), REQ_PERMS)
+            }
+            return
+        }
+        autoConnectWanted = autoPair
+        p2pManager?.discoverPeers(p2pChannel, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() {
+                pushDirectStatus(
+                    if (autoPair) "Otomatik Eşleşme Aranıyor..." else "Yakındaki Telefonlar Taranıyor...",
+                    p2pConnected
+                )
+            }
+            override fun onFailure(reason: Int) {
+                pushDirectStatus("Wi-Fi Direct Tarama Beklemede ($reason)", p2pConnected)
+            }
+        })
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun connectToP2pPeer(deviceAddress: String) {
+        if (!hasP2pPermission() || deviceAddress.isBlank()) return
+        val cfg = WifiP2pConfig().apply {
+            this.deviceAddress = deviceAddress
+            wps.setup = WpsInfo.PBC
+        }
+        pushDirectStatus("Wi-Fi Direct Bağlanıyor...", false)
+        p2pManager?.connect(p2pChannel, cfg, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() {
+                pushDirectStatus("Eşleşme İsteği Gönderildi...", false)
+            }
+            override fun onFailure(reason: Int) {
+                pushDirectStatus("Bağlantı Başarısız ($reason) · Tekrar dene", false)
+            }
+        })
+    }
+
+    private fun handleP2pConnectionInfo(info: WifiP2pInfo) {
+        if (!info.groupFormed || info.groupOwnerAddress == null) return
+        p2pConnected = true
+        p2pIsOwner = info.isGroupOwner
+        val ownerIp = info.groupOwnerAddress.hostAddress ?: "192.168.49.1"
+
+        if (info.isGroupOwner) {
+            pushDirectStatus("Wi-Fi Direct BAĞLI (Host · $ownerIp)", true)
+            startP2pRelayServer()
+        } else {
+            pushDirectStatus("Wi-Fi Direct BAĞLI (Oyuncu · $ownerIp)", true)
+            connectP2pRelayClient(ownerIp)
+        }
+    }
+
+    private fun startP2pRelayServer() {
+        ioExecutor.execute {
+            try {
+                p2pServerSocket?.close()
+                val ss = ServerSocket()
+                ss.reuseAddress = true
+                ss.bind(InetSocketAddress(P2P_TCP_PORT))
+                p2pServerSocket = ss
+                while (running && !ss.isClosed) {
+                    val client = ss.accept()
+                    client.tcpNoDelay = true
+                    ioExecutor.execute { handleP2pServerClient(client) }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun handleP2pServerClient(sock: Socket) {
+        val writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
+        val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+        p2pServerWriters.add(writer)
+        try {
+            while (running && !sock.isClosed) {
+                val line = reader.readLine() ?: break
+                deliverPacketToWeb(line)
+                // Relay to all other Wi-Fi Direct phones in the group!
+                for (w in p2pServerWriters) {
+                    if (w !== writer) {
+                        try { synchronized(w) { w.write(line); w.newLine(); w.flush() } } catch (_: Exception) {}
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            p2pServerWriters.remove(writer)
+            try { sock.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun connectP2pRelayClient(hostIp: String) {
+        ioExecutor.execute {
+            for (attempt in 1..6) {
+                if (!running || !p2pConnected) return@execute
+                try {
+                    p2pClientSocket?.close()
+                    val sock = Socket()
+                    sock.tcpNoDelay = true
+                    sock.connect(InetSocketAddress(hostIp, P2P_TCP_PORT), 2500)
+                    p2pClientSocket = sock
+                    p2pClientWriter = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
+                    val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                    while (running && !sock.isClosed) {
+                        val line = reader.readLine() ?: break
+                        deliverPacketToWeb(line)
+                    }
+                    return@execute
+                } catch (_: Exception) {
+                    try { Thread.sleep(600) } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    private fun closeP2pSockets() {
+        p2pServerWriters.clear()
+        try { p2pClientSocket?.close() } catch (_: Exception) {}
+        try { p2pServerSocket?.close() } catch (_: Exception) {}
+        p2pClientSocket = null
+        p2pClientWriter = null
+        p2pServerSocket = null
+    }
+
+    // =========================================================================
+    // REGULAR WI-FI LAN UDP BROADCAST (Simultaneous Indoor Backup!)
+    // =========================================================================
     private fun startWifiUdpArena() {
         try {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -145,34 +430,52 @@ class MainActivity : AppCompatActivity() {
             sock.broadcast = true
             sock.bind(InetSocketAddress(UDP_PORT))
             udpSocket = sock
-            udpRunning = true
 
-            Thread {
+            ioExecutor.execute {
                 val buf = ByteArray(4096)
                 val packet = DatagramPacket(buf, buf.size)
-                while (udpRunning && !sock.isClosed) {
+                while (running && !sock.isClosed) {
                     try {
                         sock.receive(packet)
                         val msg = String(packet.data, 0, packet.length, Charsets.UTF_8)
-                        val quoted = JSONObject.quote(msg)
-                        runOnUiThread {
-                            webView.evaluateJavascript(
-                                "window.onYankiUdpPacket && window.onYankiUdpPacket($quoted);",
-                                null
-                            )
-                        }
+                        deliverPacketToWeb(msg)
                     } catch (_: Exception) {
-                        if (!udpRunning) break
+                        if (!running) break
                     }
                 }
-            }.apply { isDaemon = true }.start()
-        } catch (_: Exception) {
-            // Gracefully fall back to solo/offline training mode if Wi-Fi UDP unavailable
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun deliverPacketToWeb(msg: String) {
+        if (!webLoaded) return
+        val quoted = JSONObject.quote(msg)
+        runOnUiThread {
+            webView.evaluateJavascript("window.onYankiUdpPacket && window.onYankiUdpPacket($quoted);", null)
+        }
+    }
+
+    private fun pushDirectStatus(status: String, connected: Boolean) {
+        p2pStatusText = status
+        if (!webLoaded) return
+        val q = JSONObject.quote(status)
+        runOnUiThread {
+            webView.evaluateJavascript("window.onYankiDirectStatus && window.onYankiDirectStatus($q, $connected);", null)
+        }
+    }
+
+    private fun pushPeersToWeb(jsonArrayStr: String) {
+        if (!webLoaded) return
+        val q = JSONObject.quote(jsonArrayStr)
+        runOnUiThread {
+            webView.evaluateJavascript("window.onYankiDirectPeers && window.onYankiDirectPeers($q);", null)
         }
     }
 
     override fun onDestroy() {
-        udpRunning = false
+        running = false
+        try { p2pReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
+        closeP2pSockets()
         try { udpSocket?.close() } catch (_: Exception) {}
         try { if (multicastLock?.isHeld == true) multicastLock?.release() } catch (_: Exception) {}
         ioExecutor.shutdownNow()
@@ -189,12 +492,12 @@ class MainActivity : AppCompatActivity() {
                 while (addrs.hasMoreElements()) {
                     val addr = addrs.nextElement()
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        return addr.hostAddress ?: "Wi-Fi"
+                        return addr.hostAddress ?: "Wi-Fi Direct"
                     }
                 }
             }
         } catch (_: Exception) {}
-        return "Yerel Mod"
+        return "Wi-Fi Direct"
     }
 
     private fun doVibrate(ms: Long) {
@@ -217,19 +520,38 @@ class MainActivity : AppCompatActivity() {
     inner class YankiNativeBridge {
         @JavascriptInterface
         fun sendUdp(jsonPayload: String) {
+            val clean = jsonPayload.replace("\n", " ")
             ioExecutor.execute {
+                // 1) Send over Wi-Fi Direct TCP Relay (100% reliable without router!)
+                if (p2pConnected) {
+                    if (p2pIsOwner) {
+                        for (w in p2pServerWriters) {
+                            try { synchronized(w) { w.write(clean); w.newLine(); w.flush() } } catch (_: Exception) {}
+                        }
+                    } else {
+                        p2pClientWriter?.let { w ->
+                            try { synchronized(w) { w.write(clean); w.newLine(); w.flush() } } catch (_: Exception) {}
+                        }
+                    }
+                }
+                // 2) Also broadcast over standard Wi-Fi LAN UDP (works indoors on same modem!)
                 val sock = udpSocket ?: return@execute
                 try {
-                    val data = jsonPayload.toByteArray(Charsets.UTF_8)
-                    val pkt = DatagramPacket(
-                        data,
-                        data.size,
-                        InetAddress.getByName("255.255.255.255"),
-                        UDP_PORT
-                    )
+                    val data = clean.toByteArray(Charsets.UTF_8)
+                    val pkt = DatagramPacket(data, data.size, InetAddress.getByName("255.255.255.255"), UDP_PORT)
                     sock.send(pkt)
                 } catch (_: Exception) {}
             }
+        }
+
+        @JavascriptInterface
+        fun startWifiDirectScan(autoPair: Boolean) {
+            runOnUiThread { discoverWifiDirectPeers(autoPair) }
+        }
+
+        @JavascriptInterface
+        fun connectWifiDirectPeer(macAddress: String) {
+            runOnUiThread { connectToP2pPeer(macAddress) }
         }
 
         @JavascriptInterface

@@ -66,8 +66,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          TAG="v1.1.${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" "${GITHUB_WORKSPACE}/YANKI-AR-FPS.apk" \
             --title "YANKI AR FPS ${TAG} (Android APK)" \
-            --notes "Gerçek arka kamera 4v4 Wi-Fi AR FPS oyunu: kullanıcı adı girişi, 8 PUBG-sınıfı 3D PBR .glb silah + zırhlı eldivenler, Printstream / YANKI / Altın kaplamalar, ArUco 4x4 yaka kodu okuyucu ve kırmızı hasar vinyeti + 360° yönlü vuruş oku." \
+            --notes "v1.1 Güncellemesi: Pürüzsüz AAA 3D PBR silah modelleri (karıncalanma giderildi), tam birinci şahıs el+silah kadrajı, modem/router gerektirmeyen Android Wi-Fi Direct otomatik cihaz bulma ve eşleşme, 4v4 AR arka kamera FPS, ArUco 4x4 yaka kilidi ve kırmızı hasar vinyeti." \
             --latest

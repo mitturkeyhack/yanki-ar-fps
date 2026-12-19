@@ -201,14 +201,21 @@
           </svg>
         </div>
         <div>
-          <div style="font-size:16px;font-weight:900;">TAKIM ÇATIŞMASI <span style="color:var(--orange)">4v4</span></div>
-          <div id="lobbyNetInfo" class="mono" style="font-size:11px;color:#4ade80;">Aynı Wi-Fi UDP 30Hz Aktif · ArUco Kilit Hazır</div>
+          <div style="font-size:15px;font-weight:900;">TAKIM ÇATIŞMASI <span style="color:var(--orange)">4v4</span></div>
+          <div id="lobbyNetInfo" class="mono" style="font-size:11px;color:#4ade80;">Wi-Fi Direct Hazır · Router Gerektirmez</div>
         </div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <div class="glass mono" style="padding:6px 12px;border-radius:10px;font-size:13px;font-weight:900;color:#fb923c;">ODA <span id="lblRoom">4826</span></div>
-        <button id="btnBackLogin" class="btn btn-ghost" style="padding:8px 12px;font-size:11px;">PROFİL</button>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button id="btnDirectAuto" class="btn btn-gold" style="padding:7px 12px;font-size:11px;">OTOMATİK BUL (WI-FI DIRECT)</button>
+        <div class="glass mono" style="padding:6px 10px;border-radius:10px;font-size:12px;font-weight:900;color:#fb923c;">ODA <span id="lblRoom">4826</span></div>
+        <button id="btnBackLogin" class="btn btn-ghost" style="padding:7px 10px;font-size:11px;">PROFİL</button>
       </div>
+    </div>
+
+    <!-- Nearby Wi-Fi Direct Discovered Phones Strip -->
+    <div id="directPeersBar" class="glass" style="margin-top:6px;padding:6px 10px;border-radius:10px;display:flex;align-items:center;gap:8px;overflow-x:auto;font-size:11px;">
+      <span class="mono" style="color:#fb923c;font-weight:800;white-space:nowrap;">YAKINDAKİ TELEFONLAR:</span>
+      <div id="directPeersList" style="display:flex;gap:6px;align-items:center;color:#94a3b8;">Taranıyor... (İki telefonda da Wi-Fi açık olmalı)</div>
     </div>
 
     <div class="lobby-grid">
@@ -370,14 +377,14 @@
     // 1. 8-WEAPON PUBG-CLASS ARSENAL CONFIG (Real Bundled Blender .glb Files!)
     // =========================================================================
     const ARSENAL = [
-      { id:'ar7',  name:'AR-7',   ref:'M416',    cat:'TAARRUZ', dmg:34, sDmg:74, sRpm:82, sCtrl:74, sRng:78, rpm:660, auto:true,  mag:30, res:120, glb:'models/ar7_yanki.glb',  scale:1.0 },
-      { id:'akm',  name:'AK-47M', ref:'AKM',     cat:'TAARRUZ', dmg:44, sDmg:88, sRpm:66, sCtrl:54, sRng:78, rpm:580, auto:true,  mag:30, res:120, glb:'models/akm_yanki.glb',  scale:0.96 },
-      { id:'scar', name:'SC-16',  ref:'SCAR-L',  cat:'TAARRUZ', dmg:35, sDmg:76, sRpm:74, sCtrl:80, sRng:80, rpm:620, auto:true,  mag:30, res:120, glb:'models/scar_yanki.glb', scale:0.98 },
-      { id:'v9',   name:'V-9',    ref:'UMP45',   cat:'SMG',     dmg:26, sDmg:58, sRpm:86, sCtrl:86, sRng:52, rpm:740, auto:true,  mag:32, res:160, glb:'models/v9_yanki.glb',   scale:1.1 },
-      { id:'vx45', name:'VX-45',  ref:'Vector',  cat:'SMG',     dmg:21, sDmg:52, sRpm:99, sCtrl:82, sRng:44, rpm:1040,auto:true,  mag:33, res:165, glb:'models/vx45_yanki.glb', scale:1.1 },
-      { id:'k12',  name:'K-12',   ref:'S12K',    cat:'POMPALI', dmg:82, sDmg:96, sRpm:44, sCtrl:52, sRng:34, rpm:165, auto:false, mag:8,  res:40,  glb:'models/k12_yanki.glb',  scale:0.95 },
-      { id:'sr98', name:'SR-98',  ref:'Kar98k',  cat:'NİŞANCI', dmg:88, sDmg:98, sRpm:28, sCtrl:72, sRng:98, rpm:48,  auto:false, mag:5,  res:30,  glb:'models/sr98_yanki.glb', scale:0.86 },
-      { id:'p18',  name:'P-18',   ref:'Glock-18',cat:'TABANCA', dmg:22, sDmg:46, sRpm:88, sCtrl:84, sRng:36, rpm:800, auto:true,  mag:17, res:68,  glb:'models/p18_yanki.glb',  scale:1.55 },
+      { id:'ar7',  name:'AR-7',   ref:'M416',    cat:'TAARRUZ', dmg:34, sDmg:74, sRpm:82, sCtrl:74, sRng:78, rpm:660, auto:true,  mag:30, res:120, glb:'models/ar7_yanki.glb',  armScale:0.86, hip:[0.135,-0.105,-0.46], ads:[0,-0.072,-0.27], showGloves:true },
+      { id:'akm',  name:'AK-47M', ref:'AKM',     cat:'TAARRUZ', dmg:44, sDmg:88, sRpm:66, sCtrl:54, sRng:78, rpm:580, auto:true,  mag:30, res:120, glb:'models/akm_yanki.glb',  armScale:0.78, hip:[0.135,-0.108,-0.48], ads:[0,-0.074,-0.28], showGloves:true },
+      { id:'scar', name:'SC-16',  ref:'SCAR-L',  cat:'TAARRUZ', dmg:35, sDmg:76, sRpm:74, sCtrl:80, sRng:80, rpm:620, auto:true,  mag:30, res:120, glb:'models/scar_yanki.glb', armScale:0.80, hip:[0.135,-0.112,-0.47], ads:[0,-0.080,-0.28], showGloves:true },
+      { id:'v9',   name:'V-9',    ref:'UMP45',   cat:'SMG',     dmg:26, sDmg:58, sRpm:86, sCtrl:86, sRng:52, rpm:740, auto:true,  mag:32, res:160, glb:'models/v9_yanki.glb',   armScale:0.96, hip:[0.130,-0.105,-0.40], ads:[0,-0.079,-0.25], showGloves:true },
+      { id:'vx45', name:'VX-45',  ref:'Vector',  cat:'SMG',     dmg:21, sDmg:52, sRpm:99, sCtrl:82, sRng:44, rpm:1040,auto:true,  mag:33, res:165, glb:'models/vx45_yanki.glb', armScale:0.96, hip:[0.130,-0.108,-0.40], ads:[0,-0.082,-0.25], showGloves:true },
+      { id:'k12',  name:'K-12',   ref:'S12K',    cat:'POMPALI', dmg:82, sDmg:96, sRpm:44, sCtrl:52, sRng:34, rpm:165, auto:false, mag:8,  res:40,  glb:'models/k12_yanki.glb',  armScale:0.78, hip:[0.140,-0.110,-0.49], ads:[0,-0.080,-0.28], showGloves:true },
+      { id:'sr98', name:'SR-98',  ref:'Kar98k',  cat:'NİŞANCI', dmg:88, sDmg:98, sRpm:28, sCtrl:72, sRng:98, rpm:48,  auto:false, mag:5,  res:30,  glb:'models/sr98_yanki.glb', armScale:0.66, hip:[0.145,-0.102,-0.52], ads:[0,-0.070,-0.25], showGloves:true },
+      { id:'p18',  name:'P-18',   ref:'Glock-18',cat:'TABANCA', dmg:22, sDmg:46, sRpm:88, sCtrl:84, sRng:36, rpm:800, auto:true,  mag:17, res:68,  glb:'models/p18_yanki.glb',  armScale:1.55, hip:[0.110,-0.100,-0.32], ads:[0,-0.038,-0.22], showGloves:false },
     ];
 
     // Exact DICT_4X4_50 codes matching printable yanki_aruco_collar_tags.png!
@@ -409,7 +416,7 @@
       firing: false, fireCd: 0, recoil: 0, flash: 0, reloadT: -1,
       hitFlash: 0,
       camReady: false,
-      peers: new Map(), // id -> {id, user, team, tagId, wep, last}
+      peers: new Map(),
       detectedTags: [],
       simTarget: { x: 0.52, y: 0.50, vx: 0.09, hp: 100, respawn: 0 },
     };
@@ -417,10 +424,50 @@
     const $ = id => document.getElementById(id);
     const nativeBridge = window.YankiNative || null;
     if (nativeBridge && nativeBridge.getLocalIp) {
-      $('ipPill').textContent = 'WI-FI · ' + nativeBridge.getLocalIp();
+      $('ipPill').textContent = 'WI-FI DIRECT · ' + nativeBridge.getLocalIp();
     }
     $('inpUser').value = state.user;
     $('inpRoom').value = state.room;
+
+    // Wi-Fi Direct Live Status & Discovered Nearby Phones Callbacks from Kotlin!
+    window.onYankiDirectStatus = (statusText, connected) => {
+      $('lobbyNetInfo').textContent = statusText;
+      $('lobbyNetInfo').style.color = connected ? '#4ade80' : '#fbbf24';
+      $('ipPill').textContent = connected ? 'WI-FI DIRECT BAĞLI' : statusText;
+    };
+
+    window.onYankiDirectPeers = (jsonStr) => {
+      try {
+        const list = JSON.parse(jsonStr);
+        const box = $('directPeersList');
+        if (!list.length) {
+          box.innerHTML = '<span style="color:#94a3b8;">Yakında cihaz bulunamadı — iki telefonda da OTOMATİK BUL bas</span>';
+          return;
+        }
+        box.innerHTML = '';
+        for (const dev of list) {
+          const btn = document.createElement('button');
+          btn.className = 'btn ' + (dev.status === 0 ? 'btn-gold' : 'btn-ghost');
+          btn.style.cssText = 'padding:5px 10px;font-size:11px;white-space:nowrap;';
+          btn.textContent = dev.status === 0 ? `✓ ${dev.name} (BAĞLI)` : `⚡ ${dev.name} · BAĞLAN`;
+          btn.onclick = () => {
+            if (nativeBridge && nativeBridge.connectWifiDirectPeer) {
+              nativeBridge.connectWifiDirectPeer(dev.address);
+            }
+          };
+          box.appendChild(btn);
+        }
+      } catch {}
+    };
+
+    $('btnDirectAuto').onclick = () => {
+      if (nativeBridge && nativeBridge.startWifiDirectScan) {
+        nativeBridge.startWifiDirectScan(true);
+        $('lobbyNetInfo').textContent = 'Wi-Fi Direct Otomatik Eşleşme Taranıyor...';
+      } else {
+        $('lobbyNetInfo').textContent = 'Wi-Fi Direct Android APK içinde aktiftir';
+      }
+    };
 
     // =========================================================================
     // 2. AUDIO & HAPTICS
@@ -452,7 +499,7 @@
     }
 
     // =========================================================================
-    // 3. NATIVE WI-FI UDP BROADCAST MULTIPLAYER (ZERO SERVER!)
+    // 3. DUAL WI-FI DIRECT + WI-FI LAN MULTIPLAYER
     // =========================================================================
     function sendUdp(obj) {
       obj.room = state.room;
@@ -490,7 +537,7 @@
     }, 1000);
 
     // =========================================================================
-    // 4. THREE.JS REAL PBR .GLB RENDERER (ARMORY + 1ST-PERSON COMBAT + GLOVES!)
+    // 4. THREE.JS ULTRA-CLEAN AAA PBR .GLB RENDERER (ZERO STATIC NOISE!)
     // =========================================================================
     const loader = new GLTFLoader();
     const glbCache = new Map();
@@ -509,15 +556,32 @@
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         const cloned = mats.map(m => {
           const nm = m.clone();
+          // Ensure zero mobile normal/bump aliasing static!
+          nm.normalMap = null;
+          nm.bumpMap = null;
+          nm.envMapIntensity = 1.45;
           const n = (nm.name || '').toLowerCase();
-          if (n.includes('emblem') || n.includes('reticle') || n.includes('lens') || n.includes('emissive') || n.includes('recess') || n.includes('interior')) return nm;
+          if (n.includes('emblem') || n.includes('reticle') || n.includes('lens') || n.includes('emissive') || n.includes('recess') || n.includes('skin')) return nm;
           if (skin === 'printstream') {
-            if (n.includes('gunmetal')) { nm.color.setHex(0xeef1f7); nm.metalness = 0.25; nm.roughness = 0.22; }
-            else if (n.includes('orange')) { nm.color.setHex(0x11151d); nm.metalness = 0.4; }
+            if (n.includes('receiver') || n.includes('gunmetal')) {
+              nm.color.setHex(0xf0f3f9); nm.metalness = 0.22; nm.roughness = 0.20;
+            } else if (n.includes('polymer')) {
+              nm.color.setHex(0x161922); nm.metalness = 0.12; nm.roughness = 0.48;
+            } else if (n.includes('orange')) {
+              nm.color.setHex(0xff550a); nm.metalness = 0.20; nm.roughness = 0.22;
+            }
           } else if (skin === 'gold') {
-            if (n.includes('gunmetal')) { nm.color.setHex(0x14171f); nm.metalness = 0.92; nm.roughness = 0.24; }
-            else if (n.includes('orange') || n.includes('bolt')) { nm.color.setHex(0xf5b324); nm.metalness = 0.96; nm.roughness = 0.20; }
+            if (n.includes('receiver') || n.includes('gunmetal')) {
+              nm.color.setHex(0x14171f); nm.metalness = 0.90; nm.roughness = 0.24;
+            } else if (n.includes('orange') || n.includes('bolt')) {
+              nm.color.setHex(0xf5b82e); nm.metalness = 0.96; nm.roughness = 0.16;
+            }
+          } else {
+            // YANKI Tactical satin anodized gunmetal + fiery orange
+            if (n.includes('receiver')) { nm.color.setHex(0x282d38); nm.metalness = 0.85; nm.roughness = 0.26; }
+            else if (n.includes('gunmetal')) { nm.color.setHex(0x1d212a); nm.metalness = 0.86; nm.roughness = 0.30; }
           }
+          nm.needsUpdate = true;
           return nm;
         });
         obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
@@ -527,34 +591,42 @@
     function buildEnvMap(renderer) {
       const pmrem = new THREE.PMREMGenerator(renderer);
       const envScene = new THREE.Scene();
-      envScene.background = new THREE.Color(0x1d2638);
-      const l1 = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0xe6f0ff, side: THREE.DoubleSide }));
-      l1.position.set(2, 4, 3); l1.lookAt(0,0,0); envScene.add(l1);
-      const l2 = new THREE.Mesh(new THREE.PlaneGeometry(8, 5), new THREE.MeshBasicMaterial({ color: 0xff8a30, side: THREE.DoubleSide }));
-      l2.position.set(-4, 2, -3); l2.lookAt(0,0,0); envScene.add(l2);
-      const tex = pmrem.fromScene(envScene, 0.04).texture;
+      envScene.background = new THREE.Color(0x1e2536);
+      // 6-panel professional studio softbox cube for silky metallic speculars!
+      const panels = [
+        [0, 5, 0, 10, 10, 0xffffff, Math.PI/2, 0],
+        [4, 2, 4, 8, 6, 0xfff3e0, 0, -Math.PI/4],
+        [-5, 2, -3, 8, 6, 0xff8533, 0, Math.PI/3],
+        [0, 1, 6, 10, 5, 0xcbdcf5, 0, Math.PI],
+        [0, -4, 0, 12, 12, 0x1a1e28, -Math.PI/2, 0],
+      ];
+      for (const [x,y,z,w,h,col,rx,ry] of panels) {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }));
+        mesh.position.set(x,y,z); mesh.rotation.set(rx,ry,0); envScene.add(mesh);
+      }
+      const tex = pmrem.fromScene(envScene, 0.035).texture;
       pmrem.dispose();
       return tex;
     }
 
-    // -- Armory 3D Showcase Scene --
-    let armRen, armScene, armCam, armPivot, armYaw = -0.55, armDrag = false, armLx = 0;
+    // -- Armory 3D Showcase Scene (Cleanly Centered Between Left Stats & Right CTA!) --
+    let armRen, armScene, armCam, armPivot, armYaw = -0.35, armDrag = false, armLx = 0;
     function initArmory3D() {
       if (armRen) return;
       const canvas = $('armoryCanvas');
       armRen = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
       armRen.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       armRen.toneMapping = THREE.ACESFilmicToneMapping;
-      armRen.toneMappingExposure = 1.25;
+      armRen.toneMappingExposure = 1.32;
       armScene = new THREE.Scene();
       armScene.environment = buildEnvMap(armRen);
-      armCam = new THREE.PerspectiveCamera(36, 16/9, 0.05, 20);
-      armCam.position.set(0, 0.14, 1.05);
-      armCam.lookAt(0, -0.02, 0);
+      armCam = new THREE.PerspectiveCamera(34, 16/9, 0.05, 20);
+      armCam.position.set(-0.02, 0.11, 1.38);
+      armCam.lookAt(-0.02, -0.02, 0);
 
-      armScene.add(new THREE.AmbientLight(0xdbeafe, 0.7));
-      const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(2, 3, 2); armScene.add(key);
-      const rim = new THREE.DirectionalLight(0xff7722, 2.0); rim.position.set(-2.5, 1.5, -2); armScene.add(rim);
+      armScene.add(new THREE.HemisphereLight(0xeef6ff, 0x262c38, 0.95));
+      const key = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(2.5, 3.5, 2.5); armScene.add(key);
+      const rim = new THREE.DirectionalLight(0xff7722, 2.2); rim.position.set(-2.8, 1.6, -2.0); armScene.add(rim);
 
       armPivot = new THREE.Group();
       armScene.add(armPivot);
@@ -569,8 +641,7 @@
       while (armPivot.children.length) armPivot.remove(armPivot.children[0]);
       const m = await loadGlb(state.wep.glb);
       applySkinToModel(m, state.skin);
-      m.scale.setScalar(state.wep.scale);
-      // Center bounding box cleanly
+      m.scale.setScalar(state.wep.armScale);
       const box = new THREE.Box3().setFromObject(m);
       const center = box.getCenter(new THREE.Vector3());
       m.position.sub(center);
@@ -585,24 +656,25 @@
       cmbRen = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
       cmbRen.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       cmbRen.toneMapping = THREE.ACESFilmicToneMapping;
-      cmbRen.toneMappingExposure = 1.2;
+      cmbRen.toneMappingExposure = 1.28;
       cmbScene = new THREE.Scene();
       cmbScene.environment = buildEnvMap(cmbRen);
-      cmbCam = new THREE.PerspectiveCamera(54, 16/9, 0.02, 10);
+      cmbCam = new THREE.PerspectiveCamera(46, 16/9, 0.02, 10);
 
-      cmbScene.add(new THREE.HemisphereLight(0xdbeafe, 0x7c6850, 1.0));
-      const sun = new THREE.DirectionalLight(0xfff4e0, 2.4); sun.position.set(1.5, 3.0, 1.5); cmbScene.add(sun);
+      cmbScene.add(new THREE.HemisphereLight(0xf0f6ff, 0x6b5a46, 1.15));
+      const sun = new THREE.DirectionalLight(0xfff5e6, 2.6); sun.position.set(1.8, 3.2, 1.8); cmbScene.add(sun);
+      const fill = new THREE.DirectionalLight(0xbcd8ff, 1.1); fill.position.set(-2.0, 1.5, 1.5); cmbScene.add(fill);
 
       cmbRig = new THREE.Group();
       cmbScene.add(cmbRig);
 
-      // Muzzle flash star mesh
-      const fMat = new THREE.MeshBasicMaterial({ color: 0xffa834, transparent: true, opacity: 0.9 });
+      const fMat = new THREE.MeshBasicMaterial({ color: 0xffb338, transparent: true, opacity: 0.92 });
       cmbFlash = new THREE.Group();
-      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.018, 0.018), fMat);
-      const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.014), fMat);
-      const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.014, 0.09), fMat);
-      cmbFlash.add(c1, c2, c3);
+      cmbFlash.add(
+        new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.018, 0.018), fMat),
+        new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.014), fMat),
+        new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.014, 0.09), fMat)
+      );
       cmbFlash.visible = false;
       cmbRig.add(cmbFlash);
     }
@@ -611,23 +683,25 @@
       initCombat3D();
       if (cmbWeaponNode) cmbRig.remove(cmbWeaponNode);
       cmbWeaponNode = new THREE.Group();
-      // Blender GLB models face +X; rotate +90° around Y so muzzle points straight away along -Z!
+      // Blender GLB muzzle is +X -> rotate +90° around Y so muzzle points forward along -Z!
       cmbWeaponNode.rotation.y = Math.PI / 2;
 
       const wep = await loadGlb(state.wep.glb);
       applySkinToModel(wep, state.skin);
       cmbWeaponNode.add(wep);
 
-      // Attach armored carbon-knuckle tactical FPS gloves!
-      try {
-        const gloves = await loadGlb('models/fps_gloves_yanki.glb');
-        cmbWeaponNode.add(gloves);
-      } catch {}
+      if (state.wep.showGloves) {
+        try {
+          const gloves = await loadGlb('models/fps_gloves_yanki.glb');
+          gloves.traverse(o => { if (o.isMesh && o.material) { o.material.normalMap = null; o.material.bumpMap = null; } });
+          cmbWeaponNode.add(gloves);
+        } catch {}
+      }
 
       cmbBolt = wep.getObjectByName('Bolt_Carrier') || null;
       cmbMag = wep.getObjectByName('Magazine_30rd') || null;
       cmbRig.add(cmbWeaponNode);
-      cmbFlash.position.set(0, 0.005, -0.44);
+      cmbFlash.position.set(0, 0.008, -0.46);
     }
 
     // =========================================================================
@@ -1057,23 +1131,28 @@
           }
         }
 
-        // Render 3D First-Person Real GLB Weapon + Gloves
+        // Render 3D First-Person Real GLB Weapon + Gloves (Full PUBG-style framing!)
         if (cmbRen && cmbRig) {
           cmbRen.setSize(ow, oh, false);
           cmbCam.aspect = ow / oh;
-          cmbCam.fov = 54 - state.adsLerp * 14;
+          cmbCam.fov = 46 - state.adsLerp * 10;
           cmbCam.updateProjectionMatrix();
 
           const rec = state.recoil * state.recoil;
-          const breathY = Math.sin(now * 0.0025) * 0.004 * (1 - state.adsLerp * 0.7);
-          const hipX = 0.16, hipY = -0.15, hipZ = -0.38;
-          const adsX = 0.0,  adsY = -0.074, adsZ = -0.26;
+          const breathY = Math.sin(now * 0.0025) * 0.004 * (1 - state.adsLerp * 0.72);
+          const breathX = Math.cos(now * 0.0014) * 0.003 * (1 - state.adsLerp * 0.72);
+          const [hipX, hipY, hipZ] = state.wep.hip;
+          const [adsX, adsY, adsZ] = state.wep.ads;
           cmbRig.position.set(
-            hipX + (adsX - hipX) * state.adsLerp,
-            hipY + (adsY - hipY) * state.adsLerp + breathY + rec * 0.01,
-            hipZ + (adsZ - hipZ) * state.adsLerp + rec * 0.04
+            hipX + (adsX - hipX) * state.adsLerp + breathX,
+            hipY + (adsY - hipY) * state.adsLerp + breathY + rec * 0.011,
+            hipZ + (adsZ - hipZ) * state.adsLerp + rec * 0.042
           );
-          cmbRig.rotation.set(rec * 0.07, 0.06 * (1 - state.adsLerp), relRoll);
+          cmbRig.rotation.set(
+            0.025 * (1 - state.adsLerp) + rec * 0.075,
+            0.15 * (1 - state.adsLerp),
+            relRoll
+          );
 
           if (cmbBolt) cmbBolt.position.x = -rec * 0.05;
           if (cmbMag) cmbMag.position.z = magDrop;
