@@ -22,7 +22,7 @@ function client(id,team,host=false){
     console:{warn:(...a)=>errors.push(a)},Date:{now:()=>time}};
   const api=vm.runInNewContext(src+`
     startRearCamera=()=>{};loadCombatWeapon=()=>{};refreshArmoryModel=()=>{};
-    ({state,openSession,gotoScreen,heartbeat,sendMyState,request,selectWeapon,ARSENAL,
+    ({state,ui:$,setTeam,openSession,gotoScreen,heartbeat,sendMyState,request,selectWeapon,ARSENAL,
       rejoinCombatNow,newHostRound,pickActiveEnemyPeer,fireWeapon,
       select(id){targetList.value=id;targetList.onchange()},
       aim(){state.camReady=true;state.aiState='ready';state.aimLock={headshot:false};lastResult=performance.now()},
@@ -113,3 +113,46 @@ time+=2600;drain();assert.equal(a1.state.hp,100);
 time+=1600;assert.equal(a2.pickActiveEnemyPeer(),null);
 a2.heartbeat();drain();a1.heartbeat();drain();assert.equal(a2.pickActiveEnemyPeer().id,a1.state.id);
 console.log('PASS: 1v1, ambiguous view, snapshot order, automatic respawn, expired shot, host timeout');
+// Two phones left on the default room-owner setting, with identical nicknames.
+all.length=0;
+const left=client('PAA001','blue',true), right=client('PZZ002','orange',true);
+left.state.user=right.state.user='F';
+all.push(left,right);drain();
+for(const p of all)p.heartbeat();drain();
+assert.equal(left.state.isHost,true);assert.equal(right.state.isHost,false);
+for(const p of all){
+  assert.equal(p.state.peers.size,1);
+  assert.equal(p.ui('cntBlue').textContent,'1 / 4');
+  assert.equal(p.ui('cntOrange').textContent,'1 / 4');
+  assert.match(p.ui('listBlue').innerHTML,/001/);
+  assert.match(p.ui('listOrange').innerHTML,/002/);
+  assert.match(p.ui('roomStatus').textContent,/BAĞLI/);
+}
+right.setTeam('blue');right.sendMyState();drain();left.heartbeat();drain();
+for(const p of all){
+  assert.equal(p.ui('cntBlue').textContent,'2 / 4');
+  assert.equal(p.ui('cntOrange').textContent,'0 / 4');
+  assert.match(p.ui('roomStatus').textContent,/Aynı takımdasınız/);
+}
+// Discard every reply to simulate the one-way failure reported on the tablet.
+all.length=0;
+const phone=client('PTEST1','orange',true), tablet=client('PTEST2','blue');
+all.push(phone,tablet);drain(tablet);
+assert.equal(phone.state.peers.get(tablet.state.id).confirmed,false);
+assert.match(phone.ui('roomStatus').textContent,/Yanıt bekleniyor/);
+assert.equal(phone.ui('btnPlayAR').disabled,true);
+assert.equal(tablet.state.peers.size,0);
+time+=1000;tablet.heartbeat();drain();
+assert.equal(phone.state.peers.get(tablet.state.id).confirmed,true);
+assert.equal(tablet.state.peers.size,1);
+assert.equal(phone.ui('btnPlayAR').disabled,false);
+assert.equal(tablet.ui('btnPlayAR').disabled,false);
+time+=5200;tablet.heartbeat();drain(tablet);
+assert.equal(phone.state.peers.get(tablet.state.id).confirmed,false);
+assert.equal(tablet.state.peers.size,0);
+all.length=0;
+const restarted=client('PTEST3','orange',true);
+all.push(restarted,tablet);tablet.heartbeat();drain();
+assert.equal(tablet.state.peers.has(restarted.state.id),true);
+assert.equal(restarted.state.peers.get(tablet.state.id).confirmed,true);
+console.log('PASS: identical F names, two owners, both blue, one-way link, recovered connection, restarted host');
