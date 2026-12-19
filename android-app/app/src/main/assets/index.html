@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>YANKI AR FPS</title>
+  <style>
+    :root {
+      --bg: #070a10;
+      --card: rgba(13, 18, 28, 0.86);
+      --border: rgba(255, 255, 255, 0.13);
+      --orange: #f97316;
+      --orange-hi: #fb923c;
+      --blue: #38bdf8;
+      --red: #ef4444;
+      --green: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; touch-action: none; }
+    .hidden { display: none !important; }
+    .screen { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+    .glass { background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--border); }
+    .btn { border: none; border-radius: 12px; font-weight: 800; letter-spacing: .06em; cursor: pointer; transition: transform .1s, opacity .15s; color: #fff; }
+    .btn:active { transform: scale(.95); }
+    .btn-gold { background: linear-gradient(135deg, #fb923c, #f97316 55%, #ea580c); color: #090b10; box-shadow: 0 0 26px rgba(249,115,22,.42); }
+    .btn-ghost { background: rgba(15,20,30,.78); border: 1px solid var(--border); color: #e2e8f0; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* LOGIN SCREEN */
+    #scrLogin {
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: radial-gradient(circle at 20% 20%, rgba(56,189,248,.16), transparent 45%),
+                  radial-gradient(circle at 80% 25%, rgba(249,115,22,.22), transparent 45%),
+                  linear-gradient(180deg, #0c111c, #06080e);
+    }
+    .login-box { width: 100%; max-width: 560px; border-radius: 20px; padding: 20px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .login-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon { width: 40px; height: 40px; border-radius: 10px; background: rgba(249,115,22,.16); border: 1px solid rgba(249,115,22,.5); display: flex; align-items: center; justify-content: center; }
+    .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; letter-spacing: .08em; text-transform: uppercase; }
+    .field input, .field select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(4,6,12,.75); color: #fff; font-size: 14px; font-weight: 700; outline: none; }
+    .field input:focus { border-color: var(--orange); }
+    .team-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .team-btn { padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 800; border: 2px solid var(--border); background: rgba(0,0,0,.4); color: #cbd5e1; cursor: pointer; }
+    .team-btn.blue-on { border-color: var(--blue); background: rgba(56,189,248,.22); color: #e0f2fe; }
+    .team-btn.orange-on { border-color: var(--orange); background: rgba(249,115,22,.22); color: #ffedd5; }
+
+    /* LOBBY SCREEN */
+    #scrLobby {
+      display: flex; flex-direction: column; justify-content: space-between; padding: 14px 20px;
+      background: radial-gradient(circle at 18% 20%, rgba(56,189,248,.16), transparent 45%),
+                  radial-gradient(circle at 82% 20%, rgba(249,115,22,.18), transparent 45%), #070a10;
+    }
+    .lobby-top { display: flex; align-items: center; justify-content: space-between; }
+    .lobby-grid { display: grid; grid-template-columns: 1fr 54px 1fr; gap: 12px; align-items: center; flex: 1; margin: 10px 0; min-height: 0; }
+    .team-panel { height: 100%; max-height: 220px; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+    .team-panel-hd { padding: 8px 14px; font-size: 12px; font-weight: 900; letter-spacing: .08em; display: flex; justify-content: space-between; }
+    .team-list { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .player-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: 13px; }
+    .lobby-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    /* ARMORY SCREEN */
+    #scrArmory { display: flex; flex-direction: column; background: radial-gradient(circle at 58% 42%, rgba(249,115,22,.16), transparent 55%), #080b12; }
+    #armoryCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .arm-overlay { position: relative; z-index: 5; height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 16px; pointer-events: none; }
+    .arm-overlay button, .arm-strip { pointer-events: auto; }
+    .arm-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .arm-mid { display: flex; align-items: center; justify-content: space-between; }
+    .stat-card { width: 225px; border-radius: 14px; padding: 12px 14px; }
+    .stat-row { margin-top: 8px; font-size: 11px; }
+    .stat-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.1); margin-top: 3px; overflow: hidden; }
+    .stat-fill { height: 100%; background: linear-gradient(90deg, #ea580c, #fbbf24); border-radius: 99px; transition: width .25s; }
+    .arm-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+    .wep-tile { min-width: 102px; padding: 8px 10px; border-radius: 12px; text-align: left; background: rgba(12,16,25,.82); border: 1px solid var(--border); color: #e2e8f0; cursor: pointer; }
+    .wep-tile.on { border-color: var(--orange); background: rgba(249,115,22,.22); box-shadow: 0 0 18px rgba(249,115,22,.25); }
+
+    /* COMBAT AR SCREEN */
+    #scrCombat { background: #000; }
+    #camVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #arOverlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #combatCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+    /* VISCERAL RED BLOOD / DAMAGE VIGNETTE */
+    #bloodVignette {
+      position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s;
+      background:
+        radial-gradient(ellipse at center, transparent 40%, rgba(180,8,14,.62) 75%, rgba(90,0,4,.96) 100%),
+        radial-gradient(circle at 8% 12%, rgba(230,18,28,.48), transparent 28%),
+        radial-gradient(circle at 92% 86%, rgba(215,12,22,.50), transparent 30%),
+        radial-gradient(circle at 12% 88%, rgba(200,10,18,.44), transparent 26%);
+    }
+    #lowHpPulse {
+      position: absolute; inset: 0; pointer-events: none; display: none;
+      box-shadow: inset 0 0 120px 44px rgba(190, 10, 18, 0.88);
+      animation: hb .95s ease-in-out infinite;
+    }
+    @keyframes hb { 0%,100%{opacity:.38} 25%{opacity:.95} 48%{opacity:.52} 68%{opacity:.85} }
+    .flinch { animation: fl .20s cubic-bezier(.15,.85,.3,1); }
+    @keyframes fl { 0%{transform:translate(0,0) scale(1)} 25%{transform:translate(-9px,6px) rotate(-1.4deg) scale(1.02)} 100%{transform:translate(0,0) scale(1)} }
+
+    #dirHitArc { position: absolute; left: 50%; top: 50%; width: 210px; height: 210px; transform: translate(-50%,-50%); pointer-events: none; opacity: 0; transition: opacity .22s; }
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; transform: translate(-50%,-50%); pointer-events: none; transition: opacity .12s; }
+    .ch-l { position: absolute; background: rgba(255,255,255,.92); box-shadow: 0 0 4px rgba(0,0,0,.8); }
+    #hitMarker { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%,-50%); pointer-events: none; display: none; }
+
+    /* COMBAT HUD CONTROLS */
+    .hud-top { position: absolute; top: 10px; left: 12px; right: 12px; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .score-pill { padding: 5px 12px; border-radius: 10px; display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 13px; }
+    .score-b { background: var(--blue); color: #05111c; padding: 2px 8px; border-radius: 6px; }
+    .score-o { background: var(--orange); color: #160902; padding: 2px 8px; border-radius: 6px; }
+
+    .hud-bl { position: absolute; bottom: 12px; left: 14px; z-index: 15; display: flex; flex-direction: column; gap: 8px; }
+    .hp-card { padding: 8px 14px; border-radius: 14px; display: flex; align-items: center; gap: 10px; }
+    .hp-track { width: 112px; height: 9px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; }
+    .hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #fff, #fdba74); transition: width .2s; }
+
+    .hud-br { position: absolute; bottom: 12px; right: 14px; z-index: 15; display: flex; align-items: flex-end; gap: 12px; }
+    .sub-btns { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+    .circle-btn { width: 52px; height: 52px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; }
+    .fire-trigger { width: 82px; height: 82px; border-radius: 999px; border: 2px solid rgba(255,255,255,.85); font-size: 12px; font-weight: 900; }
+    .ammo-pill { padding: 5px 12px; border-radius: 10px; font-size: 15px; font-weight: 900; text-align: center; }
+
+    #feedBox { position: absolute; top: 56px; right: 12px; z-index: 15; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; pointer-events: none; font-size: 11px; }
+    .feed-item { padding: 5px 10px; border-radius: 8px; }
+
+    #downedOverlay {
+      position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      background: radial-gradient(circle at center, rgba(75,4,8,.76), rgba(18,0,2,.96)); backdrop-filter: blur(5px);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===================== 1. KULLANICI ADI & TAKIM GİRİŞİ ===================== -->
+  <section id="scrLogin" class="screen">
+    <div class="login-box glass">
+      <div class="login-head">
+        <div class="brand">
+          <div class="brand-icon">
+            <svg viewBox="0 0 48 28" width="28" height="18" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 14h9l3-5 3 7 4-13 4 22 4-14 3 6 3-3h11"/>
+            </svg>
+          </div>
+          <div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;">YANKI AR</div>
+            <div class="mono" style="font-size:11px;color:#fb923c;">GERÇEK KAMERA 4v4 TAKTİK FPS</div>
+          </div>
+        </div>
+        <div id="ipPill" class="mono" style="font-size:11px;color:#4ade80;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);padding:5px 10px;border-radius:8px;">
+          WI-FI HAZIR
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Kullanıcı Adın</label>
+        <input id="inpUser" type="text" maxlength="14" placeholder="Örn: Efe" value="Efe" />
+      </div>
+
+      <div class="field">
+        <label>Wi-Fi Oda Kodu</label>
+        <input id="inpRoom" type="text" maxlength="8" class="mono" value="4826" />
+      </div>
+
+      <div class="field">
+        <label>Takım Seçimi</label>
+        <div class="team-row">
+          <button id="btnTeamBlue" class="team-btn blue-on">MAVİ TAKIM</button>
+          <button id="btnTeamOrange" class="team-btn">TURUNCU</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>ArUco Yaka Kodun</label>
+        <select id="selTagId" class="mono">
+          <option value="0">M01 (Mavi · ID #00)</option>
+          <option value="1">M02 (Mavi · ID #01)</option>
+          <option value="2">M03 (Mavi · ID #02)</option>
+          <option value="3">M04 (Mavi · ID #03)</option>
+          <option value="20">T01 (Turuncu · ID #20)</option>
+          <option value="21">T02 (Turuncu · ID #21)</option>
+          <option value="22">T03 (Turuncu · ID #22)</option>
+          <option value="23">T04 (Turuncu · ID #23)</option>
+        </select>
+      </div>
+
+      <button id="btnEnterLobby" class="btn btn-gold" style="grid-column:1 / -1;padding:13px;font-size:14px;">
+        LOBİYE GİR & WI-FI BAĞLAN ▶
+      </button>
+    </div>
+  </section>
+
+  <!-- ===================== 2. 4v4 TAKIM ÇATIŞMASI LOBİSİ ===================== -->
+  <section id="scrLobby" class="screen hidden">
+    <div class="lobby-top">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 48 28" width="26" height="16" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 14h9l3-5 3 7 4-13 4 22 4-14 3 6 3-3h11"/>
+          </svg>
+        </div>
+        <div>
+          <div style="font-size:16px;font-weight:900;">TAKIM ÇATIŞMASI <span style="color:var(--orange)">4v4</span></div>
+          <div id="lobbyNetInfo" class="mono" style="font-size:11px;color:#4ade80;">Aynı Wi-Fi UDP 30Hz Aktif · ArUco Kilit Hazır</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <div class="glass mono" style="padding:6px 12px;border-radius:10px;font-size:13px;font-weight:900;color:#fb923c;">ODA <span id="lblRoom">4826</span></div>
+        <button id="btnBackLogin" class="btn btn-ghost" style="padding:8px 12px;font-size:11px;">PROFİL</button>
+      </div>
+    </div>
+
+    <div class="lobby-grid">
+      <div class="team-panel glass" style="border-color:rgba(56,189,248,.4);">
+        <div class="team-panel-hd" style="background:linear-gradient(90deg,rgba(56,189,248,.3),transparent);color:#7dd3fc;">
+          <span>MAVİ TAKIM</span><span id="cntBlue" class="mono">1 / 4</span>
+        </div>
+        <div id="listBlue" class="team-list"></div>
+      </div>
+
+      <div style="text-align:center;font-weight:900;font-style:italic;font-size:18px;color:#fb923c;">VS</div>
+
+      <div class="team-panel glass" style="border-color:rgba(249,115,22,.45);">
+        <div class="team-panel-hd" style="background:linear-gradient(90deg,rgba(249,115,22,.32),transparent);color:#fdba74;">
+          <span>TURUNCU TAKIM</span><span id="cntOrange" class="mono">1 / 4</span>
+        </div>
+        <div id="listOrange" class="team-list"></div>
+      </div>
+    </div>
+
+    <div class="lobby-foot">
+      <button id="btnOpenArmory" class="btn btn-ghost" style="padding:12px 18px;font-size:12px;">
+        SİLAH SEÇİMİ (<span id="lblCurWep" style="color:#fb923c">AR-7</span>)
+      </button>
+      <button id="btnPlayAR" class="btn btn-gold" style="padding:13px 28px;font-size:14px;">
+        ▶ ARKA KAMERAYLA SAVAŞA BAŞLA
+      </button>
+    </div>
+  </section>
+
+  <!-- ===================== 3. 8'Lİ 3D SİLAH SEÇİMİ (REAL .GLB) ===================== -->
+  <section id="scrArmory" class="screen hidden">
+    <canvas id="armoryCanvas"></canvas>
+    <div class="arm-overlay">
+      <div class="arm-top">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button id="btnArmBack" class="btn btn-ghost" style="padding:8px 14px;font-size:12px;">← LOBİ</button>
+          <div>
+            <div class="mono" style="font-size:11px;color:#fb923c;">SİLAH SEÇİMİ · GERÇEK 3D PBR</div>
+            <div id="armTitle" style="font-size:20px;font-weight:900;">AR-7 <span style="font-size:12px;color:var(--muted);font-weight:600;">M416</span></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button data-skin="printstream" class="btn btn-gold skin-pill" style="padding:7px 12px;font-size:11px;">Printstream</button>
+          <button data-skin="yanki" class="btn btn-ghost skin-pill" style="padding:7px 12px;font-size:11px;">YANKI</button>
+          <button data-skin="gold" class="btn btn-ghost skin-pill" style="padding:7px 12px;font-size:11px;">Altın</button>
+        </div>
+      </div>
+
+      <div class="arm-mid">
+        <div class="stat-card glass">
+          <div class="mono" style="font-size:10px;color:#fb923c;font-weight:800;" id="armCat">TAARRUZ · 30 MERMİ</div>
+          <div class="stat-row">Hasar <div class="stat-bar"><div id="bDmg" class="stat-fill" style="width:74%"></div></div></div>
+          <div class="stat-row">Atış Hızı <div class="stat-bar"><div id="bRpm" class="stat-fill" style="width:82%"></div></div></div>
+          <div class="stat-row">Kontrol <div class="stat-bar"><div id="bCtrl" class="stat-fill" style="width:74%"></div></div></div>
+          <div class="stat-row">Menzil <div class="stat-bar"><div id="bRng" class="stat-fill" style="width:78%"></div></div></div>
+        </div>
+        <button id="btnEquipAndFight" class="btn btn-gold" style="padding:14px 22px;font-size:13px;">KUŞAN & SAVAŞ ▶</button>
+      </div>
+
+      <div id="armStrip" class="arm-strip"></div>
+    </div>
+  </section>
+
+  <!-- ===================== 4. CANLI ARKA KAMERA SAVAŞ MODU ===================== -->
+  <section id="scrCombat" class="screen hidden">
+    <div id="combatWrap" style="position:relative;width:100%;height:100%;">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="arOverlayCanvas"></canvas>
+      <canvas id="combatCanvas"></canvas>
+
+      <!-- Visceral Red Blood Vignette + Low HP Heartbeat + 360° Directional Hit Arc -->
+      <div id="bloodVignette"></div>
+      <div id="lowHpPulse"></div>
+      <div id="dirHitArc">
+        <svg viewBox="0 0 200 200" width="100%" height="100%" style="filter:drop-shadow(0 0 12px rgba(239,68,68,.95))">
+          <path d="M 55 22 A 88 88 0 0 1 145 22" fill="none" stroke="#ff1a24" stroke-width="11" stroke-linecap="round"/>
+          <path d="M 70 18 A 88 88 0 0 1 130 18" fill="none" stroke="#ff9a9a" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+
+      <!-- Crosshair & Hitmarker -->
+      <div id="crosshair">
+        <div class="ch-l" style="left:20px;top:0;width:2px;height:12px;"></div>
+        <div class="ch-l" style="left:20px;bottom:0;width:2px;height:12px;"></div>
+        <div class="ch-l" style="top:20px;left:0;height:2px;width:12px;"></div>
+        <div class="ch-l" style="top:20px;right:0;height:2px;width:12px;"></div>
+        <div style="position:absolute;left:19px;top:19px;width:4px;height:4px;border-radius:99px;background:#fb923c;"></div>
+      </div>
+      <div id="hitMarker">
+        <svg viewBox="0 0 32 32" width="100%" height="100%" stroke="#fb923c" stroke-width="3" stroke-linecap="round">
+          <line x1="5" y1="5" x2="12" y2="12"/><line x1="27" y1="5" x2="20" y2="12"/>
+          <line x1="5" y1="27" x2="12" y2="20"/><line x1="27" y1="27" x2="20" y2="20"/>
+        </svg>
+      </div>
+
+      <!-- Top HUD -->
+      <div class="hud-top">
+        <div style="display:flex;gap:6px;">
+          <button id="btnCombatMenu" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;">☰ MENÜ</button>
+          <button id="btnCombatArmory" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;">SİLAH</button>
+          <button id="btnHitSelfTest" class="btn" style="padding:7px 10px;font-size:11px;background:#dc2626;">VURULMA TESTİ</button>
+        </div>
+
+        <div class="score-pill glass mono">
+          <span id="scBlue" class="score-b">00</span>
+          <span id="lblTime">04:00</span>
+          <span id="scOrange" class="score-o">00</span>
+        </div>
+
+        <div id="arStatusPill" class="glass mono" style="padding:6px 10px;border-radius:10px;font-size:11px;color:#4ade80;">
+          KAMERA + ARUCO
+        </div>
+      </div>
+
+      <div id="feedBox" class="mono"></div>
+
+      <!-- Bottom Left HP -->
+      <div class="hud-bl">
+        <div class="hp-card glass">
+          <span style="color:#fb923c;font-weight:900;font-size:20px;">+</span>
+          <span id="lblHp" class="mono" style="font-size:22px;font-weight:900;width:42px;">100</span>
+          <div class="hp-track"><div id="barHp" class="hp-fill"></div></div>
+        </div>
+      </div>
+
+      <!-- Bottom Right Fire / ADS / Reload -->
+      <div class="hud-br">
+        <div class="sub-btns">
+          <button id="btnAds" class="btn btn-ghost circle-btn">ADS</button>
+          <button id="btnReload" class="btn btn-ghost circle-btn">↻</button>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+          <button id="btnFire" class="btn btn-gold fire-trigger">ATEŞ</button>
+          <div class="ammo-pill glass mono"><span id="lblMag">30</span><span style="font-size:11px;color:var(--muted)"> / <span id="lblRes">120</span></span></div>
+        </div>
+      </div>
+
+      <!-- Downed Red Screen -->
+      <div id="downedOverlay">
+        <div class="mono" style="font-size:12px;letter-spacing:.3em;color:#f87171;">SİNYAL KESİLDİ</div>
+        <div style="font-size:44px;font-weight:900;color:#ef4444;text-shadow:0 0 28px rgba(239,68,68,.8);">VURULDUN</div>
+        <div id="downedTxt" class="mono" style="font-size:13px;color:#e2e8f0;margin-top:6px;"></div>
+        <div class="glass mono" style="margin-top:16px;padding:8px 18px;border-radius:12px;border-color:rgba(239,68,68,.5);font-size:13px;">
+          Yeniden doğuluyor: <strong id="lblRespawn">3</strong> sn
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hidden canvas for 12 Hz ArUco 4x4 Collar-Tag scanning on real rear camera -->
+  <canvas id="scanCanvas" width="240" height="135" class="hidden"></canvas>
+
+  <script type="module">
+    import * as THREE from './vendor/three.module.min.js';
+    import { GLTFLoader } from './vendor/GLTFLoader.js';
+
+    // =========================================================================
+    // 1. 8-WEAPON PUBG-CLASS ARSENAL CONFIG (Real Bundled Blender .glb Files!)
+    // =========================================================================
+    const ARSENAL = [
+      { id:'ar7',  name:'AR-7',   ref:'M416',    cat:'TAARRUZ', dmg:34, sDmg:74, sRpm:82, sCtrl:74, sRng:78, rpm:660, auto:true,  mag:30, res:120, glb:'models/ar7_yanki.glb',  scale:1.0 },
+      { id:'akm',  name:'AK-47M', ref:'AKM',     cat:'TAARRUZ', dmg:44, sDmg:88, sRpm:66, sCtrl:54, sRng:78, rpm:580, auto:true,  mag:30, res:120, glb:'models/akm_yanki.glb',  scale:0.96 },
+      { id:'scar', name:'SC-16',  ref:'SCAR-L',  cat:'TAARRUZ', dmg:35, sDmg:76, sRpm:74, sCtrl:80, sRng:80, rpm:620, auto:true,  mag:30, res:120, glb:'models/scar_yanki.glb', scale:0.98 },
+      { id:'v9',   name:'V-9',    ref:'UMP45',   cat:'SMG',     dmg:26, sDmg:58, sRpm:86, sCtrl:86, sRng:52, rpm:740, auto:true,  mag:32, res:160, glb:'models/v9_yanki.glb',   scale:1.1 },
+      { id:'vx45', name:'VX-45',  ref:'Vector',  cat:'SMG',     dmg:21, sDmg:52, sRpm:99, sCtrl:82, sRng:44, rpm:1040,auto:true,  mag:33, res:165, glb:'models/vx45_yanki.glb', scale:1.1 },
+      { id:'k12',  name:'K-12',   ref:'S12K',    cat:'POMPALI', dmg:82, sDmg:96, sRpm:44, sCtrl:52, sRng:34, rpm:165, auto:false, mag:8,  res:40,  glb:'models/k12_yanki.glb',  scale:0.95 },
+      { id:'sr98', name:'SR-98',  ref:'Kar98k',  cat:'NİŞANCI', dmg:88, sDmg:98, sRpm:28, sCtrl:72, sRng:98, rpm:48,  auto:false, mag:5,  res:30,  glb:'models/sr98_yanki.glb', scale:0.86 },
+      { id:'p18',  name:'P-18',   ref:'Glock-18',cat:'TABANCA', dmg:22, sDmg:46, sRpm:88, sCtrl:84, sRng:36, rpm:800, auto:true,  mag:17, res:68,  glb:'models/p18_yanki.glb',  scale:1.55 },
+    ];
+
+    // Exact DICT_4X4_50 codes matching printable yanki_aruco_collar_tags.png!
+    const ARUCO_DICT = [
+      { id:0,  bits:0x4A97, call:'M01', team:'blue' },
+      { id:1,  bits:0xB4D2, call:'M02', team:'blue' },
+      { id:2,  bits:0x2E79, call:'M03', team:'blue' },
+      { id:3,  bits:0xD16C, call:'M04', team:'blue' },
+      { id:20, bits:0x764D, call:'T01', team:'orange' },
+      { id:21, bits:0x89B2, call:'T02', team:'orange' },
+      { id:22, bits:0x3D64, call:'T03', team:'orange' },
+      { id:23, bits:0xC29B, call:'T04', team:'orange' },
+      { id:40, bits:0x1E65, call:'CAL-40', team:'cal' },
+    ];
+
+    const state = {
+      id: 'P' + Math.random().toString(36).slice(2, 7).toUpperCase(),
+      user: localStorage.getItem('yanki_user') || 'Efe',
+      room: localStorage.getItem('yanki_room') || '4826',
+      team: 'blue',
+      tagId: 0,
+      wep: ARSENAL[0],
+      skin: 'printstream',
+      hp: 100, mag: 30, res: 120,
+      blueScore: 0, orangeScore: 0,
+      timer: 240,
+      screen: 'login',
+      ads: false, adsLerp: 0,
+      firing: false, fireCd: 0, recoil: 0, flash: 0, reloadT: -1,
+      hitFlash: 0,
+      camReady: false,
+      peers: new Map(), // id -> {id, user, team, tagId, wep, last}
+      detectedTags: [],
+      simTarget: { x: 0.52, y: 0.50, vx: 0.09, hp: 100, respawn: 0 },
+    };
+
+    const $ = id => document.getElementById(id);
+    const nativeBridge = window.YankiNative || null;
+    if (nativeBridge && nativeBridge.getLocalIp) {
+      $('ipPill').textContent = 'WI-FI · ' + nativeBridge.getLocalIp();
+    }
+    $('inpUser').value = state.user;
+    $('inpRoom').value = state.room;
+
+    // =========================================================================
+    // 2. AUDIO & HAPTICS
+    // =========================================================================
+    let actx = null;
+    const ensureAudio = () => { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; };
+    function vib(ms) { if (nativeBridge) nativeBridge.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms); }
+    function playShot(w) {
+      try {
+        const c = ensureAudio(), t = c.currentTime, dur = w.id === 'k12' ? 0.22 : w.id === 'sr98' ? 0.26 : 0.12;
+        const b = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 2.3);
+        const s = c.createBufferSource(); s.buffer = b;
+        const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = w.id === 'k12' ? 480 : w.id === 'vx45' ? 1400 : 880;
+        const g = c.createGain(); g.gain.setValueAtTime(0.36, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        s.connect(f).connect(g).connect(c.destination); s.start(t);
+      } catch {}
+    }
+    function playHitSound(incoming) {
+      try {
+        const c = ensureAudio(), t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+        o.type = incoming ? 'sawtooth' : 'sine';
+        o.frequency.setValueAtTime(incoming ? 115 : 1680, t);
+        o.frequency.exponentialRampToValueAtTime(incoming ? 36 : 740, t + (incoming ? 0.17 : 0.06));
+        g.gain.setValueAtTime(incoming ? 0.36 : 0.22, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + (incoming ? 0.18 : 0.07));
+        o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.2);
+      } catch {}
+    }
+
+    // =========================================================================
+    // 3. NATIVE WI-FI UDP BROADCAST MULTIPLAYER (ZERO SERVER!)
+    // =========================================================================
+    function sendUdp(obj) {
+      obj.room = state.room;
+      obj.from = state.id;
+      if (nativeBridge && nativeBridge.sendUdp) nativeBridge.sendUdp(JSON.stringify(obj));
+    }
+
+    window.onYankiUdpPacket = (raw) => {
+      try {
+        const m = JSON.parse(raw);
+        if (m.room !== state.room || m.from === state.id) return;
+        if (m.kind === 'HELLO') {
+          state.peers.set(m.from, { id: m.from, user: m.user, team: m.team, tagId: m.tagId, wep: m.wep, last: performance.now() });
+          renderLobby();
+        } else if (m.kind === 'HIT') {
+          if (m.targetTagId === state.tagId || m.targetId === state.id) {
+            applyRedDamage(m.dmg || 30, m.attacker || 'Rakip', m.wep || 'AR-7', m.headshot);
+          }
+        } else if (m.kind === 'SCORE') {
+          if (m.team === 'blue') state.blueScore = Math.max(state.blueScore, m.score);
+          else state.orangeScore = Math.max(state.orangeScore, m.score);
+          updateCombatHud();
+          pushFeed(`${m.user} [${m.wep}] skor aldı!`, m.team === 'blue' ? 'sky' : 'orange');
+        }
+      } catch {}
+    };
+
+    setInterval(() => {
+      if (state.screen === 'lobby' || state.screen === 'combat') {
+        sendUdp({ kind: 'HELLO', user: state.user, team: state.team, tagId: state.tagId, wep: state.wep.name });
+        const now = performance.now();
+        for (const [k, p] of state.peers) if (now - p.last > 6000) state.peers.delete(k);
+        if (state.screen === 'lobby') renderLobby();
+      }
+    }, 1000);
+
+    // =========================================================================
+    // 4. THREE.JS REAL PBR .GLB RENDERER (ARMORY + 1ST-PERSON COMBAT + GLOVES!)
+    // =========================================================================
+    const loader = new GLTFLoader();
+    const glbCache = new Map();
+
+    async function loadGlb(path) {
+      if (!glbCache.has(path)) {
+        const gltf = await loader.loadAsync(path);
+        glbCache.set(path, gltf.scene);
+      }
+      return glbCache.get(path).clone(true);
+    }
+
+    function applySkinToModel(root, skin) {
+      root.traverse(obj => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const cloned = mats.map(m => {
+          const nm = m.clone();
+          const n = (nm.name || '').toLowerCase();
+          if (n.includes('emblem') || n.includes('reticle') || n.includes('lens') || n.includes('emissive') || n.includes('recess') || n.includes('interior')) return nm;
+          if (skin === 'printstream') {
+            if (n.includes('gunmetal')) { nm.color.setHex(0xeef1f7); nm.metalness = 0.25; nm.roughness = 0.22; }
+            else if (n.includes('orange')) { nm.color.setHex(0x11151d); nm.metalness = 0.4; }
+          } else if (skin === 'gold') {
+            if (n.includes('gunmetal')) { nm.color.setHex(0x14171f); nm.metalness = 0.92; nm.roughness = 0.24; }
+            else if (n.includes('orange') || n.includes('bolt')) { nm.color.setHex(0xf5b324); nm.metalness = 0.96; nm.roughness = 0.20; }
+          }
+          return nm;
+        });
+        obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
+      });
+    }
+
+    function buildEnvMap(renderer) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x1d2638);
+      const l1 = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0xe6f0ff, side: THREE.DoubleSide }));
+      l1.position.set(2, 4, 3); l1.lookAt(0,0,0); envScene.add(l1);
+      const l2 = new THREE.Mesh(new THREE.PlaneGeometry(8, 5), new THREE.MeshBasicMaterial({ color: 0xff8a30, side: THREE.DoubleSide }));
+      l2.position.set(-4, 2, -3); l2.lookAt(0,0,0); envScene.add(l2);
+      const tex = pmrem.fromScene(envScene, 0.04).texture;
+      pmrem.dispose();
+      return tex;
+    }
+
+    // -- Armory 3D Showcase Scene --
+    let armRen, armScene, armCam, armPivot, armYaw = -0.55, armDrag = false, armLx = 0;
+    function initArmory3D() {
+      if (armRen) return;
+      const canvas = $('armoryCanvas');
+      armRen = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      armRen.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      armRen.toneMapping = THREE.ACESFilmicToneMapping;
+      armRen.toneMappingExposure = 1.25;
+      armScene = new THREE.Scene();
+      armScene.environment = buildEnvMap(armRen);
+      armCam = new THREE.PerspectiveCamera(36, 16/9, 0.05, 20);
+      armCam.position.set(0, 0.14, 1.05);
+      armCam.lookAt(0, -0.02, 0);
+
+      armScene.add(new THREE.AmbientLight(0xdbeafe, 0.7));
+      const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(2, 3, 2); armScene.add(key);
+      const rim = new THREE.DirectionalLight(0xff7722, 2.0); rim.position.set(-2.5, 1.5, -2); armScene.add(rim);
+
+      armPivot = new THREE.Group();
+      armScene.add(armPivot);
+
+      canvas.addEventListener('pointerdown', e => { armDrag = true; armLx = e.clientX; });
+      canvas.addEventListener('pointermove', e => { if (!armDrag) return; armYaw += (e.clientX - armLx) * 0.012; armLx = e.clientX; });
+      window.addEventListener('pointerup', () => armDrag = false);
+    }
+
+    async function refreshArmoryModel() {
+      initArmory3D();
+      while (armPivot.children.length) armPivot.remove(armPivot.children[0]);
+      const m = await loadGlb(state.wep.glb);
+      applySkinToModel(m, state.skin);
+      m.scale.setScalar(state.wep.scale);
+      // Center bounding box cleanly
+      const box = new THREE.Box3().setFromObject(m);
+      const center = box.getCenter(new THREE.Vector3());
+      m.position.sub(center);
+      armPivot.add(m);
+    }
+
+    // -- Combat Transparent 3D First-Person Weapon + Armored Gloves Scene --
+    let cmbRen, cmbScene, cmbCam, cmbRig, cmbWeaponNode, cmbBolt, cmbMag, cmbFlash;
+    function initCombat3D() {
+      if (cmbRen) return;
+      const canvas = $('combatCanvas');
+      cmbRen = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      cmbRen.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      cmbRen.toneMapping = THREE.ACESFilmicToneMapping;
+      cmbRen.toneMappingExposure = 1.2;
+      cmbScene = new THREE.Scene();
+      cmbScene.environment = buildEnvMap(cmbRen);
+      cmbCam = new THREE.PerspectiveCamera(54, 16/9, 0.02, 10);
+
+      cmbScene.add(new THREE.HemisphereLight(0xdbeafe, 0x7c6850, 1.0));
+      const sun = new THREE.DirectionalLight(0xfff4e0, 2.4); sun.position.set(1.5, 3.0, 1.5); cmbScene.add(sun);
+
+      cmbRig = new THREE.Group();
+      cmbScene.add(cmbRig);
+
+      // Muzzle flash star mesh
+      const fMat = new THREE.MeshBasicMaterial({ color: 0xffa834, transparent: true, opacity: 0.9 });
+      cmbFlash = new THREE.Group();
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.018, 0.018), fMat);
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.014), fMat);
+      const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.014, 0.09), fMat);
+      cmbFlash.add(c1, c2, c3);
+      cmbFlash.visible = false;
+      cmbRig.add(cmbFlash);
+    }
+
+    async function loadCombatWeapon() {
+      initCombat3D();
+      if (cmbWeaponNode) cmbRig.remove(cmbWeaponNode);
+      cmbWeaponNode = new THREE.Group();
+      // Blender GLB models face +X; rotate +90° around Y so muzzle points straight away along -Z!
+      cmbWeaponNode.rotation.y = Math.PI / 2;
+
+      const wep = await loadGlb(state.wep.glb);
+      applySkinToModel(wep, state.skin);
+      cmbWeaponNode.add(wep);
+
+      // Attach armored carbon-knuckle tactical FPS gloves!
+      try {
+        const gloves = await loadGlb('models/fps_gloves_yanki.glb');
+        cmbWeaponNode.add(gloves);
+      } catch {}
+
+      cmbBolt = wep.getObjectByName('Bolt_Carrier') || null;
+      cmbMag = wep.getObjectByName('Magazine_30rd') || null;
+      cmbRig.add(cmbWeaponNode);
+      cmbFlash.position.set(0, 0.005, -0.44);
+    }
+
+    // =========================================================================
+    // 5. LIVE REAR CAMERA + ON-DEVICE ARUCO 4x4 COLLAR-TAG SCANNER (12 Hz)
+    // =========================================================================
+    const video = $('camVideo');
+    const scanCanvas = $('scanCanvas');
+    const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+    const arOverlay = $('arOverlayCanvas');
+    const ovCtx = arOverlay.getContext('2d');
+
+    async function startRearCamera() {
+      if (state.camReady) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        state.camReady = true;
+        $('arStatusPill').textContent = 'ARKA KAMERA · CANLI';
+      } catch {
+        state.camReady = false;
+        $('arStatusPill').textContent = 'SİMÜLASYON MODU';
+        $('arStatusPill').style.color = '#fbbf24';
+      }
+    }
+
+    function rot4x4CW(b) {
+      let r = 0;
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+        if ((b >> (15 - (row*4+col))) & 1) r |= 1 << (15 - (col*4 + (3-row)));
+      }
+      return r;
+    }
+    function popcnt(v) { let c = 0; while (v) { v &= v - 1; c++; } return c; }
+
+    function scanArUcoFromCamera() {
+      if (!state.camReady || video.readyState < 2) return;
+      const w = scanCanvas.width, h = scanCanvas.height;
+      scanCtx.drawImage(video, 0, 0, w, h);
+      const img = scanCtx.getImageData(0, 0, w, h).data;
+      const gray = new Uint8Array(w * h);
+      let sum = 0;
+      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        const g = (img[p]*77 + img[p+1]*150 + img[p+2]*29) >> 8;
+        gray[i] = g; sum += g;
+      }
+      const thr = (sum / gray.length) - 16;
+      const dark = new Uint8Array(w * h);
+      for (let i = 0; i < gray.length; i++) dark[i] = gray[i] < thr ? 1 : 0;
+
+      const vis = new Uint8Array(w * h);
+      const found = [];
+      const q = new Int32Array(2500);
+
+      for (let y = 4; y < h - 4; y += 2) {
+        for (let x = 4; x < w - 4; x += 2) {
+          const idx = y * w + x;
+          if (!dark[idx] || vis[idx]) continue;
+          let head = 0, tail = 0;
+          q[tail++] = idx; vis[idx] = 1;
+          let minX = x, maxX = x, minY = y, maxY = y;
+          while (head < tail && tail < 2400) {
+            const cur = q[head++], cx = cur % w, cy = (cur / w) | 0;
+            if (cx < minX) minX = cx; if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+            const ns = [cur+1, cur-1, cur+w, cur-w];
+            for (const ni of ns) {
+              if (ni > 0 && ni < gray.length && dark[ni] && !vis[ni]) { vis[ni] = 1; q[tail++] = ni; }
+            }
+          }
+          const bw = maxX - minX + 1, bh = maxY - minY + 1;
+          if (bw < 10 || bh < 10 || bw > 95 || bh > 95) continue;
+          const asp = bw / bh;
+          if (asp < 0.72 || asp > 1.38) continue;
+
+          // Sample 6x6 ArUco grid
+          let lmin = 255, lmax = 0;
+          for (let r = 0; r < 6; r++) {
+            const sy = minY + Math.min(bh-1, Math.round((r+0.5)*bh/6));
+            for (let c = 0; c < 6; c++) {
+              const sx = minX + Math.min(bw-1, Math.round((c+0.5)*bw/6));
+              const v = gray[sy*w + sx];
+              if (v < lmin) lmin = v; if (v > lmax) lmax = v;
+            }
+          }
+          if (lmax - lmin < 40) continue;
+          const lthr = (lmin + lmax) >> 1;
+          let borderErr = 0, bits = 0;
+          for (let r = 0; r < 6; r++) {
+            const sy = minY + Math.min(bh-1, Math.round((r+0.5)*bh/6));
+            for (let c = 0; c < 6; c++) {
+              const sx = minX + Math.min(bw-1, Math.round((c+0.5)*bw/6));
+              const isW = gray[sy*w + sx] > lthr;
+              if (r===0 || r===5 || c===0 || c===5) { if (isW) borderErr++; }
+              else if (isW) bits |= 1 << (15 - ((r-1)*4 + (c-1)));
+            }
+          }
+          if (borderErr > 2) continue;
+
+          let rb = bits, best = null, bestD = 9;
+          for (let rot = 0; rot < 4; rot++) {
+            for (const entry of ARUCO_DICT) {
+              const d = popcnt(rb ^ entry.bits);
+              if (d < bestD) { bestD = d; best = entry; }
+            }
+            rb = rot4x4CW(rb);
+          }
+          if (best && bestD <= 1) {
+            found.push({
+              ...best,
+              vx: (minX + maxX) * 0.5 / w,
+              vy: (minY + maxY) * 0.5 / h,
+              vsize: bw / w,
+              distM: Math.max(1, Math.min(30, Math.round(0.08 / Math.max(0.015, (bw / w) * 1.05)))),
+            });
+          }
+        }
+      }
+      state.detectedTags = found;
+    }
+    setInterval(() => { if (state.screen === 'combat') scanArUcoFromCamera(); }, 85);
+
+    // =========================================================================
+    // 6. COMBAT DAMAGE / VISCERAL RED BLOOD VIGNETTE / SHOOTING LOGIC
+    // =========================================================================
+    function pushFeed(txt, tone='orange') {
+      const el = document.createElement('div');
+      const bc = tone === 'red' ? 'rgba(239,68,68,.75)' : tone === 'sky' ? 'rgba(56,189,248,.6)' : 'rgba(249,115,22,.65)';
+      el.className = 'feed-item glass';
+      el.style.borderColor = bc;
+      el.textContent = txt;
+      $('feedBox').prepend(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    function updateCombatHud() {
+      $('lblHp').textContent = Math.max(0, Math.round(state.hp));
+      $('barHp').style.width = Math.max(0, state.hp) + '%';
+      $('barHp').style.background = state.hp <= 35 ? 'linear-gradient(90deg,#dc2626,#f87171)' : 'linear-gradient(90deg,#fff,#fdba74)';
+      $('lowHpPulse').style.display = state.hp > 0 && state.hp <= 35 ? 'block' : 'none';
+      $('lblMag').textContent = state.mag;
+      $('lblRes').textContent = state.res;
+      $('scBlue').textContent = String(state.blueScore).padStart(2, '0');
+      $('scOrange').textContent = String(state.orangeScore).padStart(2, '0');
+    }
+
+    function applyRedDamage(dmg, attacker, wepName, headshot) {
+      if (state.hp <= 0) return;
+      state.hp = Math.max(0, state.hp - dmg);
+      state.hitFlash = 1.0;
+      $('bloodVignette').style.opacity = '0.96';
+      playHitSound(true);
+      vib(70);
+
+      // 360° Directional Red Hit Arc
+      const deg = [-65, -25, 0, 30, 70, 145, -140][Math.floor(Math.random()*7)];
+      const arc = $('dirHitArc');
+      arc.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+      arc.style.opacity = '1';
+      clearTimeout(arc._t); arc._t = setTimeout(() => arc.style.opacity = '0', 750);
+
+      // Camera Flinch Shake
+      const cw = $('combatWrap');
+      cw.classList.remove('flinch'); void cw.offsetWidth; cw.classList.add('flinch');
+
+      pushFeed(`${attacker} [${wepName}] -${Math.round(dmg)} HP${headshot ? ' (KRİTİK)' : ''}`, 'red');
+      updateCombatHud();
+
+      if (state.hp <= 0) {
+        $('downedTxt').textContent = `${attacker} · ${wepName}${headshot ? ' (KAFA VURUŞU)' : ''}`;
+        $('downedOverlay').style.display = 'flex';
+        let sec = 3; $('lblRespawn').textContent = sec;
+        const iv = setInterval(() => {
+          sec--;
+          if (sec <= 0) {
+            clearInterval(iv);
+            state.hp = 100;
+            $('downedOverlay').style.display = 'none';
+            $('bloodVignette').style.opacity = '0';
+            updateCombatHud();
+          } else $('lblRespawn').textContent = sec;
+        }, 1000);
+      }
+    }
+
+    function fireWeapon() {
+      if (state.hp <= 0 || state.reloadT >= 0) return;
+      if (state.mag <= 0) { startReload(); return; }
+      state.mag--;
+      state.fireCd = 60 / state.wep.rpm;
+      state.recoil = Math.min(1.5, state.recoil + 0.9);
+      state.flash = 1.0;
+      playShot(state.wep);
+      vib(20);
+
+      // Check real ArUco locked opponent near center crosshair!
+      let hitEnemy = null, headshot = false;
+      for (const tag of state.detectedTags) {
+        if (tag.team === 'cal' || tag.team === state.team) continue;
+        const headY = tag.vy - tag.vsize * 1.45;
+        const distHead = Math.hypot(0.5 - tag.vx, 0.5 - headY);
+        const distBody = Math.hypot(0.5 - tag.vx, 0.5 - tag.vy);
+        if (distHead < 0.14) { hitEnemy = tag; headshot = true; break; }
+        if (distBody < 0.20) { hitEnemy = tag; headshot = false; break; }
+      }
+
+      if (hitEnemy) {
+        const dmg = Math.round(state.wep.dmg * (headshot ? 2.2 : 1.0));
+        showHitMarker();
+        sendUdp({ kind: 'HIT', targetTagId: hitEnemy.id, dmg, attacker: state.user, wep: state.wep.name, headshot });
+        if (state.team === 'blue') state.blueScore++; else state.orangeScore++;
+        sendUdp({ kind: 'SCORE', team: state.team, score: state.team === 'blue' ? state.blueScore : state.orangeScore, user: state.user, wep: state.wep.name });
+        pushFeed(`${state.user} [${state.wep.name}] ✕ [${hitEnemy.call}]${headshot ? ' (HEADSHOT)' : ''}`, 'orange');
+      } else if (!state.camReady) {
+        // Fallback simulation target hit check
+        const st = state.simTarget;
+        if (st.respawn <= 0 && Math.hypot(0.5 - st.x, 0.5 - st.y) < 0.11) {
+          showHitMarker();
+          st.hp -= state.wep.dmg;
+          if (st.hp <= 0) {
+            st.respawn = 2.5;
+            if (state.team === 'blue') state.blueScore++; else state.orangeScore++;
+            pushFeed(`${state.user} [${state.wep.name}] ✕ [T01] Arda`, 'orange');
+          }
+        }
+      }
+      updateCombatHud();
+    }
+
+    function showHitMarker() {
+      const hm = $('hitMarker');
+      hm.style.display = 'block';
+      playHitSound(false);
+      clearTimeout(hm._t); hm._t = setTimeout(() => hm.style.display = 'none', 180);
+    }
+
+    function startReload() {
+      if (state.reloadT >= 0 || state.mag >= state.wep.mag) return;
+      state.reloadT = 0;
+      pushFeed(`${state.wep.name} şarjör değiştiriliyor...`, 'sky');
+    }
+
+    // =========================================================================
+    // 7. UI WIRING (LOGIN -> LOBBY -> 8-WEAPON ARMORY -> AR COMBAT)
+    // =========================================================================
+    function gotoScreen(name) {
+      state.screen = name;
+      ['Login','Lobby','Armory','Combat'].forEach(s => $('scr'+s).classList.toggle('hidden', s.toLowerCase() !== name));
+      if (name === 'lobby') renderLobby();
+      if (name === 'armory') refreshArmoryModel();
+      if (name === 'combat') { startRearCamera(); loadCombatWeapon(); updateCombatHud(); }
+    }
+
+    function setTeam(t) {
+      state.team = t;
+      $('btnTeamBlue').className = 'team-btn' + (t === 'blue' ? ' blue-on' : '');
+      $('btnTeamOrange').className = 'team-btn' + (t === 'orange' ? ' orange-on' : '');
+      $('selTagId').value = t === 'blue' ? '0' : '20';
+    }
+    $('btnTeamBlue').onclick = () => setTeam('blue');
+    $('btnTeamOrange').onclick = () => setTeam('orange');
+
+    $('btnEnterLobby').onclick = () => {
+      state.user = ($('inpUser').value || 'Oyuncu').trim();
+      state.room = ($('inpRoom').value || '4826').trim();
+      state.tagId = Number($('selTagId').value);
+      localStorage.setItem('yanki_user', state.user);
+      localStorage.setItem('yanki_room', state.room);
+      $('lblRoom').textContent = state.room;
+      gotoScreen('lobby');
+    };
+
+    function renderLobby() {
+      const tagCall = ARUCO_DICT.find(d => d.id === state.tagId)?.call || 'M01';
+      const all = [{ id: state.id, user: state.user + ' (Sen)', team: state.team, tagCall, wep: state.wep.name }];
+      for (const p of state.peers.values()) {
+        all.push({ id: p.id, user: p.user, team: p.team, tagCall: ARUCO_DICT.find(d => d.id === p.tagId)?.call || 'T01', wep: p.wep });
+      }
+      const b = all.filter(x => x.team === 'blue');
+      const o = all.filter(x => x.team === 'orange');
+      $('cntBlue').textContent = `${b.length} / 4`;
+      $('cntOrange').textContent = `${o.length} / 4`;
+      const row = (x, col) => `<div class="player-row"><div><strong style="color:${col}" class="mono">[${x.tagCall}]</strong> ${x.user}</div><span class="mono" style="font-size:11px;color:#94a3b8;">${x.wep}</span></div>`;
+      $('listBlue').innerHTML = b.map(x => row(x, '#38bdf8')).join('') || '<div style="padding:10px;font-size:12px;color:#64748b;">Aynı Wi-Fi bekleniyor...</div>';
+      $('listOrange').innerHTML = o.map(x => row(x, '#fb923c')).join('') || '<div style="padding:10px;font-size:12px;color:#64748b;">Aynı Wi-Fi bekleniyor...</div>';
+      $('lblCurWep').textContent = state.wep.name;
+    }
+
+    $('btnBackLogin').onclick = () => gotoScreen('login');
+    $('btnOpenArmory').onclick = () => gotoScreen('armory');
+    $('btnPlayAR').onclick = () => gotoScreen('combat');
+    $('btnArmBack').onclick = () => gotoScreen('lobby');
+    $('btnEquipAndFight').onclick = () => gotoScreen('combat');
+    $('btnCombatMenu').onclick = () => gotoScreen('lobby');
+    $('btnCombatArmory').onclick = () => gotoScreen('armory');
+    $('btnHitSelfTest').onclick = () => applyRedDamage(34, '[T01] Arda', 'AR-7', false);
+
+    // Build 8-weapon Armory strip
+    const strip = $('armStrip');
+    function selectWeapon(w) {
+      state.wep = w; state.mag = w.mag; state.res = w.res; state.reloadT = -1;
+      $('armTitle').innerHTML = `${w.name} <span style="font-size:12px;color:var(--muted);font-weight:600;">${w.ref}</span>`;
+      $('armCat').textContent = `${w.cat} · ${w.mag} MERMİ`;
+      $('bDmg').style.width = w.sDmg + '%';
+      $('bRpm').style.width = w.sRpm + '%';
+      $('bCtrl').style.width = w.sCtrl + '%';
+      $('bRng').style.width = w.sRng + '%';
+      strip.querySelectorAll('.wep-tile').forEach(el => el.classList.toggle('on', el.dataset.id === w.id));
+      if (state.screen === 'armory') refreshArmoryModel();
+    }
+    ARSENAL.forEach(w => {
+      const b = document.createElement('button');
+      b.className = 'wep-tile' + (w.id === state.wep.id ? ' on' : '');
+      b.dataset.id = w.id;
+      b.innerHTML = `<div class="mono" style="font-size:10px;color:#fb923c;">${w.cat}</div><div style="font-size:14px;font-weight:900;">${w.name}</div><div style="font-size:10px;color:#94a3b8;">${w.ref}</div>`;
+      b.onclick = () => selectWeapon(w);
+      strip.appendChild(b);
+    });
+
+    document.querySelectorAll('.skin-pill').forEach(b => b.onclick = () => {
+      state.skin = b.dataset.skin;
+      document.querySelectorAll('.skin-pill').forEach(x => {
+        x.className = 'btn skin-pill ' + (x.dataset.skin === state.skin ? 'btn-gold' : 'btn-ghost');
+      });
+      refreshArmoryModel();
+    });
+
+    // Combat Controls
+    const btnFire = $('btnFire');
+    btnFire.addEventListener('pointerdown', e => { e.preventDefault(); state.firing = true; if (state.fireCd <= 0) fireWeapon(); });
+    const endFire = () => state.firing = false;
+    btnFire.addEventListener('pointerup', endFire);
+    btnFire.addEventListener('pointercancel', endFire);
+    btnFire.addEventListener('pointerleave', endFire);
+    $('btnAds').onclick = () => { state.ads = !state.ads; $('crosshair').style.opacity = state.ads ? '0' : '1'; $('btnAds').classList.toggle('btn-gold', state.ads); };
+    $('btnReload').onclick = startReload;
+
+    // Match timer
+    setInterval(() => {
+      if (state.screen !== 'combat') return;
+      state.timer = state.timer > 0 ? state.timer - 1 : 240;
+      $('lblTime').textContent = `${String(Math.floor(state.timer/60)).padStart(2,'0')}:${String(state.timer%60).padStart(2,'0')}`;
+    }, 1000);
+
+    // =========================================================================
+    // 8. MAIN 60 FPS LOOP (ARMORY + AR COMBAT + ARUCO OVERLAY + BLOOD FADE)
+    // =========================================================================
+    let lastT = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+
+      if (state.screen === 'armory' && armRen) {
+        const w = window.innerWidth, h = window.innerHeight;
+        armRen.setSize(w, h, false);
+        armCam.aspect = w / h; armCam.updateProjectionMatrix();
+        if (!armDrag) armYaw += dt * 0.45;
+        armPivot.rotation.y = armYaw;
+        armRen.render(armScene, armCam);
+      }
+
+      if (state.screen === 'combat') {
+        if (state.fireCd > 0) state.fireCd -= dt;
+        if (state.firing && state.wep.auto && state.fireCd <= 0) fireWeapon();
+        state.recoil = Math.max(0, state.recoil - dt * 7.2);
+        state.flash = Math.max(0, state.flash - dt * 24);
+        state.adsLerp += ((state.ads ? 1 : 0) - state.adsLerp) * (1 - Math.exp(-dt * 12));
+
+        if (state.hitFlash > 0) {
+          state.hitFlash = Math.max(0, state.hitFlash - dt * 2.2);
+          $('bloodVignette').style.opacity = String(Math.max(state.hp <= 35 ? 0.35 : 0, state.hitFlash * 0.96));
+        }
+
+        // Reload timeline
+        let magDrop = 0, relRoll = 0;
+        if (state.reloadT >= 0) {
+          state.reloadT += dt;
+          const p = state.reloadT / 1.35;
+          if (p < 0.45) { magDrop = -(p / 0.45) * 0.22; relRoll = 0.25 * (p / 0.45); }
+          else if (p < 1.0) { magDrop = -(1 - (p - 0.45) / 0.55) * 0.22; relRoll = 0.25 * (1 - (p - 0.45) / 0.55); }
+          else {
+            state.reloadT = -1;
+            const need = state.wep.mag - state.mag;
+            const take = Math.min(need, state.res);
+            state.mag += take; state.res -= take;
+            if (state.res <= 0 && state.mag <= 0) { state.mag = state.wep.mag; state.res = state.wep.res; }
+            updateCombatHud();
+          }
+        }
+
+        // Draw ArUco Overhead Lock Markers (or simulation fallback courtyard)
+        const ow = arOverlay.width = window.innerWidth, oh = arOverlay.height = window.innerHeight;
+        ovCtx.clearRect(0, 0, ow, oh);
+        if (!state.camReady) {
+          const sky = ovCtx.createLinearGradient(0, 0, 0, oh * 0.56);
+          sky.addColorStop(0, '#2a5687'); sky.addColorStop(1, '#dac8a9');
+          ovCtx.fillStyle = sky; ovCtx.fillRect(0, 0, ow, oh * 0.56);
+          const gnd = ovCtx.createLinearGradient(0, oh * 0.55, 0, oh);
+          gnd.addColorStop(0, '#b59e7d'); gnd.addColorStop(1, '#3b3228');
+          ovCtx.fillStyle = gnd; ovCtx.fillRect(0, oh * 0.55, ow, oh * 0.45);
+          const st = state.simTarget;
+          if (st.respawn > 0) { st.respawn -= dt; if (st.respawn <= 0) st.hp = 100; }
+          else {
+            st.x += st.vx * dt; if (st.x < 0.26 || st.x > 0.74) st.vx = -st.vx;
+            const sx = st.x * ow, sy = st.y * oh;
+            ovCtx.fillStyle = '#181d26'; ovCtx.fillRect(sx-20, sy-10, 40, 64);
+            ovCtx.fillStyle = '#d7a47e'; ovCtx.beginPath(); ovCtx.arc(sx, sy-26, 14, 0, Math.PI*2); ovCtx.fill();
+            ovCtx.strokeStyle = '#fb923c'; ovCtx.lineWidth = 2; ovCtx.strokeRect(sx-18, sy-44, 36, 36);
+            ovCtx.fillStyle = 'rgba(8,12,20,.82)'; ovCtx.fillRect(sx-62, sy-74, 124, 22);
+            ovCtx.fillStyle = '#fb923c'; ovCtx.font = 'bold 11px monospace'; ovCtx.textAlign = 'center';
+            ovCtx.fillText('◉ [T01] Arda · 11m', sx, sy-59);
+          }
+        } else {
+          // Real Rear Camera ArUco Collar-Tag Overhead Markers!
+          for (const t of state.detectedTags) {
+            const tx = t.vx * ow, ty = t.vy * oh;
+            const headY = ty - t.vsize * ow * 0.85;
+            const col = t.team === 'blue' ? '#38bdf8' : t.team === 'orange' ? '#fb923c' : '#22c55e';
+            ovCtx.strokeStyle = col; ovCtx.lineWidth = 2.5;
+            ovCtx.strokeRect(tx - 24, headY - 24, 48, 48);
+            ovCtx.fillStyle = 'rgba(8,12,20,.84)'; ovCtx.fillRect(tx - 68, headY - 56, 136, 24);
+            ovCtx.fillStyle = col; ovCtx.font = 'bold 12px monospace'; ovCtx.textAlign = 'center';
+            ovCtx.fillText(`◉ [${t.call}] · ${t.distM}m`, tx, headY - 40);
+          }
+        }
+
+        // Render 3D First-Person Real GLB Weapon + Gloves
+        if (cmbRen && cmbRig) {
+          cmbRen.setSize(ow, oh, false);
+          cmbCam.aspect = ow / oh;
+          cmbCam.fov = 54 - state.adsLerp * 14;
+          cmbCam.updateProjectionMatrix();
+
+          const rec = state.recoil * state.recoil;
+          const breathY = Math.sin(now * 0.0025) * 0.004 * (1 - state.adsLerp * 0.7);
+          const hipX = 0.16, hipY = -0.15, hipZ = -0.38;
+          const adsX = 0.0,  adsY = -0.074, adsZ = -0.26;
+          cmbRig.position.set(
+            hipX + (adsX - hipX) * state.adsLerp,
+            hipY + (adsY - hipY) * state.adsLerp + breathY + rec * 0.01,
+            hipZ + (adsZ - hipZ) * state.adsLerp + rec * 0.04
+          );
+          cmbRig.rotation.set(rec * 0.07, 0.06 * (1 - state.adsLerp), relRoll);
+
+          if (cmbBolt) cmbBolt.position.x = -rec * 0.05;
+          if (cmbMag) cmbMag.position.z = magDrop;
+          if (cmbFlash) {
+            cmbFlash.visible = state.flash > 0.08;
+            cmbFlash.rotation.z = now * 0.05;
+            cmbFlash.scale.setScalar(Math.max(0.2, state.flash));
+          }
+          cmbRen.render(cmbScene, cmbCam);
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    selectWeapon(ARSENAL[0]);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

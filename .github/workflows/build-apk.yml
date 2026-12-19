@@ -1,0 +1,73 @@
+name: Build YANKI AR FPS Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and bundle offline Three.js + GLTFLoader into APK assets
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Vendor Three.js & GLTFLoader offline inside Android assets
+        run: |
+          mkdir -p /tmp/three-vendor
+          cd /tmp/three-vendor
+          npm init -y >/dev/null
+          npm install three@0.170.0 --no-audit --no-fund
+          VENDOR_DIR="${GITHUB_WORKSPACE}/android-app/app/src/main/assets/vendor"
+          mkdir -p "$VENDOR_DIR"
+          cp node_modules/three/build/three.module.min.js "$VENDOR_DIR/three.module.min.js"
+          cp node_modules/three/build/three.core.min.js "$VENDOR_DIR/three.core.min.js" 2>/dev/null || true
+          cp node_modules/three/examples/jsm/loaders/GLTFLoader.js "$VENDOR_DIR/GLTFLoader.js"
+          cp node_modules/three/examples/jsm/utils/BufferGeometryUtils.js "$VENDOR_DIR/BufferGeometryUtils.js"
+          sed -i "s|from 'three'|from './three.module.min.js'|g" "$VENDOR_DIR/GLTFLoader.js" "$VENDOR_DIR/BufferGeometryUtils.js"
+          sed -i "s|from '../utils/BufferGeometryUtils.js'|from './BufferGeometryUtils.js'|g" "$VENDOR_DIR/GLTFLoader.js"
+          ls -lh "$VENDOR_DIR"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build signed installable Android APK
+        working-directory: android-app
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/YANKI-AR-FPS.apk"
+          ls -lh "${GITHUB_WORKSPACE}/YANKI-AR-FPS.apk"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YANKI-AR-FPS-APK
+          path: YANKI-AR-FPS.apk
+          retention-days: 90
+
+      - name: Publish Direct Download GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" "${GITHUB_WORKSPACE}/YANKI-AR-FPS.apk" \
+            --title "YANKI AR FPS ${TAG} (Android APK)" \
+            --notes "Gerçek arka kamera 4v4 Wi-Fi AR FPS oyunu: kullanıcı adı girişi, 8 PUBG-sınıfı 3D PBR .glb silah + zırhlı eldivenler, Printstream / YANKI / Altın kaplamalar, ArUco 4x4 yaka kodu okuyucu ve kırmızı hasar vinyeti + 360° yönlü vuruş oku." \
+            --latest

@@ -1,0 +1,9 @@
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+node_modules/
+android-app/app/src/main/assets/vendor/
