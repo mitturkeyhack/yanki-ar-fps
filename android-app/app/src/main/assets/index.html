@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI AR FPS</title>
+  <title>YANKI AR FPS v1.2</title>
   <style>
     :root {
       --bg: #070a10;
-      --card: rgba(13, 18, 28, 0.86);
+      --card: rgba(13, 18, 28, 0.88);
       --border: rgba(255, 255, 255, 0.13);
       --orange: #f97316;
       --orange-hi: #fb923c;
@@ -22,44 +22,69 @@
     .hidden { display: none !important; }
     .screen { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; }
     .glass { background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--border); }
-    .btn { border: none; border-radius: 12px; font-weight: 800; letter-spacing: .06em; cursor: pointer; transition: transform .1s, opacity .15s; color: #fff; }
-    .btn:active { transform: scale(.95); }
-    .btn-gold { background: linear-gradient(135deg, #fb923c, #f97316 55%, #ea580c); color: #090b10; box-shadow: 0 0 26px rgba(249,115,22,.42); }
-    .btn-ghost { background: rgba(15,20,30,.78); border: 1px solid var(--border); color: #e2e8f0; }
+    .btn { border: none; border-radius: 12px; font-weight: 800; letter-spacing: .05em; cursor: pointer; transition: transform .1s, opacity .15s; color: #fff; }
+    .btn:active:not(:disabled) { transform: scale(.95); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(135deg, #fb923c, #f97316 55%, #ea580c); color: #090b10; box-shadow: 0 0 24px rgba(249,115,22,.40); }
+    .btn-green { background: linear-gradient(135deg, #4ade80, #22c55e 55%, #16a34a); color: #05140a; box-shadow: 0 0 22px rgba(34,197,94,.38); }
+    .btn-red { background: linear-gradient(135deg, #f87171, #dc2626); color: #fff; }
+    .btn-ghost { background: rgba(15,20,30,.80); border: 1px solid var(--border); color: #e2e8f0; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
     /* LOGIN SCREEN */
     #scrLogin {
-      display: flex; align-items: center; justify-content: center; padding: 16px;
+      display: flex; align-items: center; justify-content: center; padding: 14px;
       background: radial-gradient(circle at 20% 20%, rgba(56,189,248,.16), transparent 45%),
                   radial-gradient(circle at 80% 25%, rgba(249,115,22,.22), transparent 45%),
                   linear-gradient(180deg, #0c111c, #06080e);
     }
-    .login-box { width: 100%; max-width: 560px; border-radius: 20px; padding: 20px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .login-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+    .login-box { width: 100%; max-width: 580px; border-radius: 20px; padding: 18px 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .login-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
     .brand { display: flex; align-items: center; gap: 10px; }
-    .brand-icon { width: 40px; height: 40px; border-radius: 10px; background: rgba(249,115,22,.16); border: 1px solid rgba(249,115,22,.5); display: flex; align-items: center; justify-content: center; }
-    .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; letter-spacing: .08em; text-transform: uppercase; }
-    .field input, .field select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(4,6,12,.75); color: #fff; font-size: 14px; font-weight: 700; outline: none; }
-    .field input:focus { border-color: var(--orange); }
+    .brand-icon { width: 38px; height: 38px; border-radius: 10px; background: rgba(249,115,22,.16); border: 1px solid rgba(249,115,22,.5); display: flex; align-items: center; justify-content: center; }
+    .field label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 5px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
+    .field input, .field select { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(4,6,12,.78); color: #fff; font-size: 14px; font-weight: 700; outline: none; }
+    .field input:focus, .field select:focus { border-color: var(--orange); }
     .team-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .team-btn { padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 800; border: 2px solid var(--border); background: rgba(0,0,0,.4); color: #cbd5e1; cursor: pointer; }
+    .team-btn { padding: 9px 8px; border-radius: 10px; font-size: 11px; font-weight: 800; border: 2px solid var(--border); background: rgba(0,0,0,.42); color: #cbd5e1; cursor: pointer; }
     .team-btn.blue-on { border-color: var(--blue); background: rgba(56,189,248,.22); color: #e0f2fe; }
     .team-btn.orange-on { border-color: var(--orange); background: rgba(249,115,22,.22); color: #ffedd5; }
+    .team-btn.host-on { border-color: #fbbf24; background: rgba(251,191,36,.22); color: #fef3c7; }
 
     /* LOBBY SCREEN */
     #scrLobby {
-      display: flex; flex-direction: column; justify-content: space-between; padding: 14px 20px;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 12px 18px;
       background: radial-gradient(circle at 18% 20%, rgba(56,189,248,.16), transparent 45%),
                   radial-gradient(circle at 82% 20%, rgba(249,115,22,.18), transparent 45%), #070a10;
     }
-    .lobby-top { display: flex; align-items: center; justify-content: space-between; }
-    .lobby-grid { display: grid; grid-template-columns: 1fr 54px 1fr; gap: 12px; align-items: center; flex: 1; margin: 10px 0; min-height: 0; }
-    .team-panel { height: 100%; max-height: 220px; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
-    .team-panel-hd { padding: 8px 14px; font-size: 12px; font-weight: 900; letter-spacing: .08em; display: flex; justify-content: space-between; }
-    .team-list { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-    .player-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: 13px; }
+    .lobby-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .strip-bar { margin-top: 6px; padding: 5px 10px; border-radius: 10px; display: flex; align-items: center; gap: 8px; overflow-x: auto; font-size: 11px; }
+    .elim-banner {
+      margin-top: 6px; padding: 8px 14px; border-radius: 12px;
+      background: linear-gradient(90deg, rgba(185,28,28,.45), rgba(127,29,29,.28));
+      border: 1px solid rgba(248,113,113,.55);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px;
+    }
+    .lobby-grid { display: grid; grid-template-columns: 1fr 48px 1fr; gap: 10px; align-items: center; flex: 1; margin: 8px 0; min-height: 0; }
+    .team-panel { height: 100%; max-height: 205px; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+    .team-panel-hd { padding: 7px 14px; font-size: 12px; font-weight: 900; letter-spacing: .08em; display: flex; justify-content: space-between; }
+    .team-list { padding: 7px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+    .player-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: 12px; }
+    .st-pill { font-size: 10px; padding: 2px 7px; border-radius: 99px; font-weight: 800; }
+    .st-live { background: rgba(34,197,94,.2); color: #4ade80; border: 1px solid rgba(34,197,94,.4); }
+    .st-lobby { background: rgba(56,189,248,.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,.32); }
+    .st-elim { background: rgba(239,68,68,.24); color: #fca5a5; border: 1px solid rgba(239,68,68,.5); }
     .lobby-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    /* HOST GAME SETTINGS MODAL */
+    #settingsModal {
+      position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 14px;
+      background: rgba(3, 6, 12, 0.78); backdrop-filter: blur(8px);
+    }
+    .modal-card { width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto; border-radius: 18px; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
 
     /* ARMORY SCREEN */
     #scrArmory { display: flex; flex-direction: column; background: radial-gradient(circle at 58% 42%, rgba(249,115,22,.16), transparent 55%), #080b12; }
@@ -101,9 +126,16 @@
     @keyframes fl { 0%{transform:translate(0,0) scale(1)} 25%{transform:translate(-9px,6px) rotate(-1.4deg) scale(1.02)} 100%{transform:translate(0,0) scale(1)} }
 
     #dirHitArc { position: absolute; left: 50%; top: 50%; width: 210px; height: 210px; transform: translate(-50%,-50%); pointer-events: none; opacity: 0; transition: opacity .22s; }
-    #crosshair { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; transform: translate(-50%,-50%); pointer-events: none; transition: opacity .12s; }
-    .ch-l { position: absolute; background: rgba(255,255,255,.92); box-shadow: 0 0 4px rgba(0,0,0,.8); }
-    #hitMarker { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%,-50%); pointer-events: none; display: none; }
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%,-50%); pointer-events: none; transition: opacity .12s; }
+    .ch-l { position: absolute; background: rgba(255,255,255,.92); box-shadow: 0 0 4px rgba(0,0,0,.85); transition: background .08s; }
+    #crosshair.locked .ch-l { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,.95); }
+    #crosshair.headlock .ch-l { background: #fbbf24; box-shadow: 0 0 10px rgba(251,191,36,.95); }
+    #lockTag {
+      position: absolute; left: 50%; top: calc(50% + 28px); transform: translateX(-50%);
+      padding: 3px 9px; border-radius: 99px; font-size: 10px; font-weight: 900; letter-spacing: .08em;
+      pointer-events: none; display: none;
+    }
+    #hitMarker { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; transform: translate(-50%,-50%); pointer-events: none; display: none; }
 
     /* COMBAT HUD CONTROLS */
     .hud-top { position: absolute; top: 10px; left: 12px; right: 12px; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -127,13 +159,13 @@
 
     #downedOverlay {
       position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-      background: radial-gradient(circle at center, rgba(75,4,8,.76), rgba(18,0,2,.96)); backdrop-filter: blur(5px);
+      background: radial-gradient(circle at center, rgba(85,4,8,.80), rgba(16,0,2,.97)); backdrop-filter: blur(5px);
     }
   </style>
 </head>
 <body>
 
-  <!-- ===================== 1. KULLANICI ADI & TAKIM GİRİŞİ ===================== -->
+  <!-- ===================== 1. KULLANICI ADI, TAKIM & ODA ROLÜ GİRİŞİ ===================== -->
   <section id="scrLogin" class="screen">
     <div class="login-box glass">
       <div class="login-head">
@@ -144,12 +176,12 @@
             </svg>
           </div>
           <div>
-            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;">YANKI AR</div>
-            <div class="mono" style="font-size:11px;color:#fb923c;">GERÇEK KAMERA 4v4 TAKTİK FPS</div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;">YANKI AR <span style="font-size:11px;color:#fb923c;">v1.2</span></div>
+            <div class="mono" style="font-size:10px;color:#94a3b8;">AI İNSAN TESPİTLİ 4v4 TAKTİK AR FPS</div>
           </div>
         </div>
         <div id="ipPill" class="mono" style="font-size:11px;color:#4ade80;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);padding:5px 10px;border-radius:8px;">
-          WI-FI HAZIR
+          WI-FI DIRECT HAZIR
         </div>
       </div>
 
@@ -159,7 +191,7 @@
       </div>
 
       <div class="field">
-        <label>Wi-Fi Oda Kodu</label>
+        <label>Oda Kodu</label>
         <input id="inpRoom" type="text" maxlength="8" class="mono" value="4826" />
       </div>
 
@@ -172,50 +204,65 @@
       </div>
 
       <div class="field">
-        <label>ArUco Yaka Kodun</label>
-        <select id="selTagId" class="mono">
-          <option value="0">M01 (Mavi · ID #00)</option>
-          <option value="1">M02 (Mavi · ID #01)</option>
-          <option value="2">M03 (Mavi · ID #02)</option>
-          <option value="3">M04 (Mavi · ID #03)</option>
-          <option value="20">T01 (Turuncu · ID #20)</option>
-          <option value="21">T02 (Turuncu · ID #21)</option>
-          <option value="22">T03 (Turuncu · ID #22)</option>
-          <option value="23">T04 (Turuncu · ID #23)</option>
-        </select>
+        <label>Oda Rolü</label>
+        <div class="team-row">
+          <button id="btnRoleHost" class="team-btn host-on">★ ODA KUR</button>
+          <button id="btnRoleJoin" class="team-btn">ODAYA KATIL</button>
+        </div>
       </div>
 
       <button id="btnEnterLobby" class="btn btn-gold" style="grid-column:1 / -1;padding:13px;font-size:14px;">
-        LOBİYE GİR & WI-FI BAĞLAN ▶
+        LOBİYE GİR & WI-FI DIRECT BAĞLAN ▶
       </button>
     </div>
   </section>
 
   <!-- ===================== 2. 4v4 TAKIM ÇATIŞMASI LOBİSİ ===================== -->
   <section id="scrLobby" class="screen hidden">
-    <div class="lobby-top">
-      <div class="brand">
-        <div class="brand-icon">
-          <svg viewBox="0 0 48 28" width="26" height="16" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2 14h9l3-5 3 7 4-13 4 22 4-14 3 6 3-3h11"/>
-          </svg>
+    <div>
+      <div class="lobby-top">
+        <div class="brand">
+          <div class="brand-icon">
+            <svg viewBox="0 0 48 28" width="24" height="15" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 14h9l3-5 3 7 4-13 4 22 4-14 3 6 3-3h11"/>
+            </svg>
+          </div>
+          <div>
+            <div style="font-size:14px;font-weight:900;">
+              TAKIM ÇATIŞMASI <span style="color:var(--orange)">4v4</span>
+              <span id="hostBadge" class="mono" style="margin-left:6px;font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(251,191,36,.2);color:#fbbf24;border:1px solid rgba(251,191,36,.45);">★ KURUCU</span>
+            </div>
+            <div id="lobbyNetInfo" class="mono" style="font-size:10px;color:#4ade80;">Wi-Fi Direct Hazır · Router Gerektirmez</div>
+          </div>
         </div>
-        <div>
-          <div style="font-size:15px;font-weight:900;">TAKIM ÇATIŞMASI <span style="color:var(--orange)">4v4</span></div>
-          <div id="lobbyNetInfo" class="mono" style="font-size:11px;color:#4ade80;">Wi-Fi Direct Hazır · Router Gerektirmez</div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <button id="btnDirectAuto" class="btn btn-gold" style="padding:7px 11px;font-size:11px;">OTOMATİK BUL</button>
+          <button id="btnOpenSettings" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;border-color:rgba(251,191,36,.45);color:#fde68a;">⚙ OYUN AYARLARI</button>
+          <div class="glass mono" style="padding:6px 10px;border-radius:10px;font-size:11px;font-weight:900;color:#fb923c;">ODA <span id="lblRoom">4826</span></div>
+          <button id="btnBackLogin" class="btn btn-ghost" style="padding:7px 10px;font-size:11px;">PROFİL</button>
         </div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <button id="btnDirectAuto" class="btn btn-gold" style="padding:7px 12px;font-size:11px;">OTOMATİK BUL (WI-FI DIRECT)</button>
-        <div class="glass mono" style="padding:6px 10px;border-radius:10px;font-size:12px;font-weight:900;color:#fb923c;">ODA <span id="lblRoom">4826</span></div>
-        <button id="btnBackLogin" class="btn btn-ghost" style="padding:7px 10px;font-size:11px;">PROFİL</button>
-      </div>
-    </div>
 
-    <!-- Nearby Wi-Fi Direct Discovered Phones Strip -->
-    <div id="directPeersBar" class="glass" style="margin-top:6px;padding:6px 10px;border-radius:10px;display:flex;align-items:center;gap:8px;overflow-x:auto;font-size:11px;">
-      <span class="mono" style="color:#fb923c;font-weight:800;white-space:nowrap;">YAKINDAKİ TELEFONLAR:</span>
-      <div id="directPeersList" style="display:flex;gap:6px;align-items:center;color:#94a3b8;">Taranıyor... (İki telefonda da Wi-Fi açık olmalı)</div>
+      <!-- Nearby Wi-Fi Direct Discovered Phones Strip -->
+      <div id="directPeersBar" class="glass strip-bar">
+        <span class="mono" style="color:#fb923c;font-weight:800;white-space:nowrap;">YAKINDAKİ TELEFONLAR:</span>
+        <div id="directPeersList" style="display:flex;gap:6px;align-items:center;color:#94a3b8;">Taranıyor... (İki telefonda da Wi-Fi açık olmalı)</div>
+      </div>
+
+      <!-- Active Match Rules Strip (Synced from Host) -->
+      <div id="rulesBar" class="glass strip-bar mono" style="font-size:10px;color:#cbd5e1;">
+        <span style="color:#fbbf24;font-weight:900;">KURALLAR:</span>
+        <span id="rulesSummary">100 HP · Ölünce Oyundan Çık · Tekrar Bağlan: 5 sn · Hasar 1.0× · AI İnsan Tespiti</span>
+      </div>
+
+      <!-- Eliminated / Rejoin Banner (Shown after being shot down in Exit mode) -->
+      <div id="eliminatedBanner" class="elim-banner hidden">
+        <div>
+          <strong style="color:#fca5a5;">☠ OYUNDAN ELENDİN</strong>
+          <span id="elimReason" class="mono" style="margin-left:8px;color:#e2e8f0;font-size:11px;"></span>
+        </div>
+        <button id="btnBannerRejoin" class="btn btn-green" style="padding:7px 14px;font-size:11px;white-space:nowrap;">↻ TEKRAR BAĞLAN</button>
+      </div>
     </div>
 
     <div class="lobby-grid">
@@ -226,7 +273,7 @@
         <div id="listBlue" class="team-list"></div>
       </div>
 
-      <div style="text-align:center;font-weight:900;font-style:italic;font-size:18px;color:#fb923c;">VS</div>
+      <div style="text-align:center;font-weight:900;font-style:italic;font-size:17px;color:#fb923c;">VS</div>
 
       <div class="team-panel glass" style="border-color:rgba(249,115,22,.45);">
         <div class="team-panel-hd" style="background:linear-gradient(90deg,rgba(249,115,22,.32),transparent);color:#fdba74;">
@@ -237,14 +284,98 @@
     </div>
 
     <div class="lobby-foot">
-      <button id="btnOpenArmory" class="btn btn-ghost" style="padding:12px 18px;font-size:12px;">
-        SİLAH SEÇİMİ (<span id="lblCurWep" style="color:#fb923c">AR-7</span>)
-      </button>
-      <button id="btnPlayAR" class="btn btn-gold" style="padding:13px 28px;font-size:14px;">
+      <div style="display:flex;gap:8px;">
+        <button id="btnOpenArmory" class="btn btn-ghost" style="padding:11px 16px;font-size:12px;">
+          SİLAH SEÇİMİ (<span id="lblCurWep" style="color:#fb923c">AR-7</span>)
+        </button>
+        <button id="btnHostNewRound" class="btn btn-ghost hidden" style="padding:11px 14px;font-size:11px;border-color:rgba(34,197,94,.5);color:#4ade80;">
+          ↻ YENİ TUR
+        </button>
+      </div>
+      <button id="btnPlayAR" class="btn btn-gold" style="padding:12px 26px;font-size:13px;">
         ▶ ARKA KAMERAYLA SAVAŞA BAŞLA
       </button>
     </div>
   </section>
+
+  <!-- ===================== HOST OYUN AYARLARI MODALI ===================== -->
+  <div id="settingsModal" class="hidden">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div>
+          <div style="font-size:15px;font-weight:900;color:#fbbf24;">⚙ OYUN AYARLARI</div>
+          <div id="settingsRoleHint" class="mono" style="font-size:10px;color:#94a3b8;">Oda kurucusu kuralları değiştirdiğinde tüm telefonlara anında aktarılır.</div>
+        </div>
+        <button id="btnCloseSettingsX" class="btn btn-ghost" style="padding:5px 10px;font-size:12px;">✕</button>
+      </div>
+
+      <div class="modal-grid">
+        <div class="field">
+          <label>Can 0 Olunca (Ölüm Modu)</label>
+          <select id="cfgDeathMode">
+            <option value="exit">Oyundan Çık & Tekrar Bağlan</option>
+            <option value="respawn">Maçta Yeniden Doğ (3 sn)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Tekrar Bağlanma İzni</label>
+          <select id="cfgRejoin">
+            <option value="instant">Açık · Anında Bağlanabilir</option>
+            <option value="delay5" selected>Açık · 5 sn Bekleme Sonrası</option>
+            <option value="delay10">Açık · 10 sn Bekleme Sonrası</option>
+            <option value="off">Kapalı · Son Hayatta Kalan</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Başlangıç Canı (HP)</label>
+          <select id="cfgMaxHp">
+            <option value="50">50 HP (Hardcore)</option>
+            <option value="100" selected>100 HP (Standart)</option>
+            <option value="150">150 HP (Zırhlı)</option>
+            <option value="200">200 HP (Tank)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Silah Hasar Çarpanı</label>
+          <select id="cfgDmgMult">
+            <option value="0.5">0.5× (Uzun Çatışma)</option>
+            <option value="1" selected>1.0× (Normal)</option>
+            <option value="1.5">1.5× (Hızlı)</option>
+            <option value="2">2.0× (Tek Atış / Hardcore)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Kafa Vuruşu (Headshot)</label>
+          <select id="cfgHsMult">
+            <option value="1.5">1.5× Hasar</option>
+            <option value="2" selected>2.0× Hasar (Önerilen)</option>
+            <option value="3">3.0× Tek Atış Kafa</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>AI İnsan Algılama Hassasiyeti</label>
+          <select id="cfgAiSens">
+            <option value="0.24">Yüksek (Uzak Mesafe)</option>
+            <option value="0.34" selected>Dengeli (Önerilen)</option>
+            <option value="0.46">Sıkı (Net Hedef)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button id="btnModalNewRound" class="btn btn-green" style="padding:9px 14px;font-size:11px;">↻ HERKESİ CANLANDIR & YENİ TUR</button>
+        <div style="display:flex;gap:8px;">
+          <button id="btnModalCancel" class="btn btn-ghost" style="padding:9px 14px;font-size:11px;">KAPAT</button>
+          <button id="btnModalSave" class="btn btn-gold" style="padding:9px 18px;font-size:12px;">KAYDET & ODAYA GÖNDER</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ===================== 3. 8'Lİ 3D SİLAH SEÇİMİ (REAL .GLB) ===================== -->
   <section id="scrArmory" class="screen hidden">
@@ -280,7 +411,7 @@
     </div>
   </section>
 
-  <!-- ===================== 4. CANLI ARKA KAMERA SAVAŞ MODU ===================== -->
+  <!-- ===================== 4. CANLI ARKA KAMERA + AI İNSAN HEDEF SAVAŞ MODU ===================== -->
   <section id="scrCombat" class="screen hidden">
     <div id="combatWrap" style="position:relative;width:100%;height:100%;">
       <video id="camVideo" autoplay playsinline muted></video>
@@ -297,16 +428,17 @@
         </svg>
       </div>
 
-      <!-- Crosshair & Hitmarker -->
+      <!-- Crosshair, Target Lock Pill & Hitmarker -->
       <div id="crosshair">
-        <div class="ch-l" style="left:20px;top:0;width:2px;height:12px;"></div>
-        <div class="ch-l" style="left:20px;bottom:0;width:2px;height:12px;"></div>
-        <div class="ch-l" style="top:20px;left:0;height:2px;width:12px;"></div>
-        <div class="ch-l" style="top:20px;right:0;height:2px;width:12px;"></div>
-        <div style="position:absolute;left:19px;top:19px;width:4px;height:4px;border-radius:99px;background:#fb923c;"></div>
+        <div class="ch-l" style="left:21px;top:0;width:2px;height:13px;"></div>
+        <div class="ch-l" style="left:21px;bottom:0;width:2px;height:13px;"></div>
+        <div class="ch-l" style="top:21px;left:0;height:2px;width:13px;"></div>
+        <div class="ch-l" style="top:21px;right:0;height:2px;width:13px;"></div>
+        <div style="position:absolute;left:20px;top:20px;width:4px;height:4px;border-radius:99px;background:#fb923c;"></div>
       </div>
+      <div id="lockTag" class="mono">HEDEF KİLİTLİ</div>
       <div id="hitMarker">
-        <svg viewBox="0 0 32 32" width="100%" height="100%" stroke="#fb923c" stroke-width="3" stroke-linecap="round">
+        <svg viewBox="0 0 32 32" width="100%" height="100%" stroke="#fb923c" stroke-width="3.2" stroke-linecap="round">
           <line x1="5" y1="5" x2="12" y2="12"/><line x1="27" y1="5" x2="20" y2="12"/>
           <line x1="5" y1="27" x2="12" y2="20"/><line x1="27" y1="27" x2="20" y2="20"/>
         </svg>
@@ -315,9 +447,9 @@
       <!-- Top HUD -->
       <div class="hud-top">
         <div style="display:flex;gap:6px;">
-          <button id="btnCombatMenu" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;">☰ MENÜ</button>
+          <button id="btnCombatMenu" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;">☰ LOBİ</button>
           <button id="btnCombatArmory" class="btn btn-ghost" style="padding:7px 11px;font-size:11px;">SİLAH</button>
-          <button id="btnHitSelfTest" class="btn" style="padding:7px 10px;font-size:11px;background:#dc2626;">VURULMA TESTİ</button>
+          <button id="btnHitSelfTest" class="btn btn-red" style="padding:7px 10px;font-size:11px;">VURULMA TESTİ</button>
         </div>
 
         <div class="score-pill glass mono">
@@ -326,8 +458,8 @@
           <span id="scOrange" class="score-o">00</span>
         </div>
 
-        <div id="arStatusPill" class="glass mono" style="padding:6px 10px;border-radius:10px;font-size:11px;color:#4ade80;">
-          KAMERA + ARUCO
+        <div id="arStatusPill" class="glass mono" style="padding:6px 10px;border-radius:10px;font-size:11px;color:#fbbf24;">
+          AI İNSAN YÜKLENİYOR...
         </div>
       </div>
 
@@ -337,7 +469,7 @@
       <div class="hud-bl">
         <div class="hp-card glass">
           <span style="color:#fb923c;font-weight:900;font-size:20px;">+</span>
-          <span id="lblHp" class="mono" style="font-size:22px;font-weight:900;width:42px;">100</span>
+          <span id="lblHp" class="mono" style="font-size:22px;font-weight:900;width:44px;">100</span>
           <div class="hp-track"><div id="barHp" class="hp-fill"></div></div>
         </div>
       </div>
@@ -354,20 +486,17 @@
         </div>
       </div>
 
-      <!-- Downed Red Screen -->
+      <!-- Downed / Eliminated Red Screen -->
       <div id="downedOverlay">
-        <div class="mono" style="font-size:12px;letter-spacing:.3em;color:#f87171;">SİNYAL KESİLDİ</div>
-        <div style="font-size:44px;font-weight:900;color:#ef4444;text-shadow:0 0 28px rgba(239,68,68,.8);">VURULDUN</div>
+        <div id="downedSub" class="mono" style="font-size:12px;letter-spacing:.28em;color:#f87171;">SİNYAL KESİLDİ</div>
+        <div id="downedBig" style="font-size:44px;font-weight:900;color:#ef4444;text-shadow:0 0 28px rgba(239,68,68,.8);">ELENDİN</div>
         <div id="downedTxt" class="mono" style="font-size:13px;color:#e2e8f0;margin-top:6px;"></div>
-        <div class="glass mono" style="margin-top:16px;padding:8px 18px;border-radius:12px;border-color:rgba(239,68,68,.5);font-size:13px;">
-          Yeniden doğuluyor: <strong id="lblRespawn">3</strong> sn
+        <div id="downedFoot" class="glass mono" style="margin-top:16px;padding:8px 18px;border-radius:12px;border-color:rgba(239,68,68,.5);font-size:13px;">
+          Oyundan çıkılıyor...
         </div>
       </div>
     </div>
   </section>
-
-  <!-- Hidden canvas for 12 Hz ArUco 4x4 Collar-Tag scanning on real rear camera -->
-  <canvas id="scanCanvas" width="240" height="135" class="hidden"></canvas>
 
   <script type="module">
     import * as THREE from './vendor/three.module.min.js';
@@ -387,28 +516,20 @@
       { id:'p18',  name:'P-18',   ref:'Glock-18',cat:'TABANCA', dmg:22, sDmg:46, sRpm:88, sCtrl:84, sRng:36, rpm:800, auto:true,  mag:17, res:68,  glb:'models/p18_yanki.glb',  armScale:1.55, hip:[0.110,-0.100,-0.32], ads:[0,-0.038,-0.22], showGloves:false },
     ];
 
-    // Exact DICT_4X4_50 codes matching printable yanki_aruco_collar_tags.png!
-    const ARUCO_DICT = [
-      { id:0,  bits:0x4A97, call:'M01', team:'blue' },
-      { id:1,  bits:0xB4D2, call:'M02', team:'blue' },
-      { id:2,  bits:0x2E79, call:'M03', team:'blue' },
-      { id:3,  bits:0xD16C, call:'M04', team:'blue' },
-      { id:20, bits:0x764D, call:'T01', team:'orange' },
-      { id:21, bits:0x89B2, call:'T02', team:'orange' },
-      { id:22, bits:0x3D64, call:'T03', team:'orange' },
-      { id:23, bits:0xC29B, call:'T04', team:'orange' },
-      { id:40, bits:0x1E65, call:'CAL-40', team:'cal' },
-    ];
-
     const state = {
       id: 'P' + Math.random().toString(36).slice(2, 7).toUpperCase(),
       user: localStorage.getItem('yanki_user') || 'Efe',
       room: localStorage.getItem('yanki_room') || '4826',
       team: 'blue',
-      tagId: 0,
+      isHost: true,
       wep: ARSENAL[0],
       skin: 'printstream',
-      hp: 100, mag: 30, res: 120,
+      hp: 100,
+      alive: true,
+      eliminated: false,
+      eliminatedBy: '',
+      rejoinUnlockAt: 0,
+      mag: 30, res: 120,
       blueScore: 0, orangeScore: 0,
       timer: 240,
       screen: 'login',
@@ -416,9 +537,20 @@
       firing: false, fireCd: 0, recoil: 0, flash: 0, reloadT: -1,
       hitFlash: 0,
       camReady: false,
+      camStream: null,
+      aiState: 'idle', // idle | loading | ready | fallback
+      aiPeople: [],    // [{ sx, sy, sw, sh, headRect, score, distM }]
+      aimLock: null,   // { person, headshot }
       peers: new Map(),
-      detectedTags: [],
-      simTarget: { x: 0.52, y: 0.50, vx: 0.09, hp: 100, respawn: 0 },
+      settings: {
+        deathMode: 'exit',      // 'exit' (oyundan çık & tekrar bağlan) | 'respawn'
+        rejoinPolicy: 'delay5', // 'instant' | 'delay5' | 'delay10' | 'off'
+        maxHp: 100,
+        dmgMult: 1.0,
+        hsMult: 2.0,
+        aiSens: 0.34,
+      },
+      simTarget: { x: 0.52, y: 0.50, vx: 0.08, hp: 100, respawn: 0 },
     };
 
     const $ = id => document.getElementById(id);
@@ -448,7 +580,7 @@
         for (const dev of list) {
           const btn = document.createElement('button');
           btn.className = 'btn ' + (dev.status === 0 ? 'btn-gold' : 'btn-ghost');
-          btn.style.cssText = 'padding:5px 10px;font-size:11px;white-space:nowrap;';
+          btn.style.cssText = 'padding:4px 9px;font-size:10px;white-space:nowrap;';
           btn.textContent = dev.status === 0 ? `✓ ${dev.name} (BAĞLI)` : `⚡ ${dev.name} · BAĞLAN`;
           btn.onclick = () => {
             if (nativeBridge && nativeBridge.connectWifiDirectPeer) {
@@ -486,20 +618,20 @@
         s.connect(f).connect(g).connect(c.destination); s.start(t);
       } catch {}
     }
-    function playHitSound(incoming) {
+    function playHitSound(incoming, headshot = false) {
       try {
         const c = ensureAudio(), t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-        o.type = incoming ? 'sawtooth' : 'sine';
-        o.frequency.setValueAtTime(incoming ? 115 : 1680, t);
-        o.frequency.exponentialRampToValueAtTime(incoming ? 36 : 740, t + (incoming ? 0.17 : 0.06));
-        g.gain.setValueAtTime(incoming ? 0.36 : 0.22, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + (incoming ? 0.18 : 0.07));
-        o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.2);
+        o.type = incoming ? 'sawtooth' : (headshot ? 'triangle' : 'sine');
+        o.frequency.setValueAtTime(incoming ? 115 : (headshot ? 2150 : 1580), t);
+        o.frequency.exponentialRampToValueAtTime(incoming ? 36 : (headshot ? 1100 : 740), t + (incoming ? 0.18 : 0.08));
+        g.gain.setValueAtTime(incoming ? 0.36 : 0.24, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + (incoming ? 0.19 : 0.09));
+        o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.22);
       } catch {}
     }
 
     // =========================================================================
-    // 3. DUAL WI-FI DIRECT + WI-FI LAN MULTIPLAYER
+    // 3. HOST GAME SETTINGS & LIVE WI-FI DIRECT / LAN MULTIPLAYER SYNC
     // =========================================================================
     function sendUdp(obj) {
       obj.room = state.room;
@@ -507,32 +639,196 @@
       if (nativeBridge && nativeBridge.sendUdp) nativeBridge.sendUdp(JSON.stringify(obj));
     }
 
+    function sendMyState() {
+      sendUdp({
+        kind: 'STATE',
+        user: state.user,
+        team: state.team,
+        isHost: state.isHost,
+        wep: state.wep.name,
+        hp: Math.round(state.hp),
+        maxHp: state.settings.maxHp,
+        alive: state.alive,
+        eliminated: state.eliminated,
+        inCombat: state.screen === 'combat',
+      });
+    }
+
+    function broadcastHostSettings() {
+      if (!state.isHost) return;
+      sendUdp({ kind: 'SETTINGS', settings: state.settings, hostName: state.user });
+    }
+
+    function updateRulesSummaryUI() {
+      const s = state.settings;
+      const deathTxt = s.deathMode === 'exit' ? 'Ölünce Oyundan Çık' : 'Maçta Yeniden Doğ';
+      const rejoinMap = { instant: 'Tekrar Bağlan: Anında', delay5: 'Tekrar Bağlan: 5 sn', delay10: 'Tekrar Bağlan: 10 sn', off: 'Tekrar Bağlan: KAPALI' };
+      const rTxt = s.deathMode === 'exit' ? ` · ${rejoinMap[s.rejoinPolicy] || 'Açık'}` : '';
+      $('rulesSummary').textContent = `${s.maxHp} HP · ${deathTxt}${rTxt} · Hasar ${s.dmgMult}× · Kafa ${s.hsMult}× · AI İnsan Tespiti`;
+      $('cfgDeathMode').value = s.deathMode;
+      $('cfgRejoin').value = s.rejoinPolicy;
+      $('cfgMaxHp').value = String(s.maxHp);
+      $('cfgDmgMult').value = String(s.dmgMult);
+      $('cfgHsMult').value = String(s.hsMult);
+      $('cfgAiSens').value = String(s.aiSens);
+      $('cfgRejoin').disabled = (!state.isHost) || (s.deathMode !== 'exit');
+    }
+
+    function getRejoinCooldownSec() {
+      if (state.settings.rejoinPolicy === 'delay5') return 5;
+      if (state.settings.rejoinPolicy === 'delay10') return 10;
+      return 0;
+    }
+
+    function updateEliminatedBannerUI() {
+      const ban = $('eliminatedBanner');
+      const playBtn = $('btnPlayAR');
+      if (!state.eliminated) {
+        ban.classList.add('hidden');
+        playBtn.disabled = false;
+        playBtn.className = 'btn btn-gold';
+        playBtn.textContent = '▶ ARKA KAMERAYLA SAVAŞA BAŞLA';
+        return;
+      }
+      ban.classList.remove('hidden');
+      $('elimReason').textContent = state.eliminatedBy ? `(${state.eliminatedBy})` : '';
+      const bRej = $('btnBannerRejoin');
+      if (state.settings.rejoinPolicy === 'off') {
+        bRej.disabled = true;
+        bRej.textContent = 'TEKRAR BAĞLANMA KAPALI';
+        playBtn.disabled = true;
+        playBtn.className = 'btn btn-ghost';
+        playBtn.textContent = 'ELENDİN · YENİ TUR BEKLENİYOR';
+        return;
+      }
+      const leftMs = Math.max(0, state.rejoinUnlockAt - Date.now());
+      const leftSec = Math.ceil(leftMs / 1000);
+      if (leftSec > 0) {
+        bRej.disabled = true;
+        bRej.textContent = `TEKRAR BAĞLAN (${leftSec} sn)`;
+        playBtn.disabled = true;
+        playBtn.className = 'btn btn-ghost';
+        playBtn.textContent = `TEKRAR BAĞLAN (${leftSec} sn)...`;
+      } else {
+        bRej.disabled = false;
+        bRej.textContent = '↻ TEKRAR BAĞLAN';
+        playBtn.disabled = false;
+        playBtn.className = 'btn btn-green';
+        playBtn.textContent = '↻ TEKRAR BAĞLAN & SAVAŞA DÖN';
+      }
+    }
+
+    function rejoinCombatNow() {
+      if (state.eliminated) {
+        if (state.settings.rejoinPolicy === 'off') return;
+        if (Date.now() < state.rejoinUnlockAt) return;
+        state.eliminated = false;
+        state.eliminatedBy = '';
+        state.alive = true;
+        state.hp = state.settings.maxHp;
+        sendUdp({ kind: 'REJOIN', user: state.user, team: state.team });
+      } else {
+        state.alive = true;
+        state.hp = state.settings.maxHp;
+      }
+      state.mag = state.wep.mag;
+      state.res = state.wep.res;
+      state.reloadT = -1;
+      $('downedOverlay').style.display = 'none';
+      $('bloodVignette').style.opacity = '0';
+      updateEliminatedBannerUI();
+      gotoScreen('combat');
+      sendMyState();
+    }
+
+    function applyNewRound(hostName) {
+      state.blueScore = 0;
+      state.orangeScore = 0;
+      state.timer = 240;
+      state.eliminated = false;
+      state.eliminatedBy = '';
+      state.alive = true;
+      state.hp = state.settings.maxHp;
+      $('downedOverlay').style.display = 'none';
+      $('bloodVignette').style.opacity = '0';
+      for (const p of state.peers.values()) {
+        p.alive = true;
+        p.eliminated = false;
+        p.hp = state.settings.maxHp;
+      }
+      updateEliminatedBannerUI();
+      renderLobby();
+      updateCombatHud();
+      pushFeed(`★ ${hostName || 'Kurucu'} yeni tur başlattı! Herkes canlandı.`, 'sky');
+    }
+
     window.onYankiUdpPacket = (raw) => {
       try {
         const m = JSON.parse(raw);
         if (m.room !== state.room || m.from === state.id) return;
-        if (m.kind === 'HELLO') {
-          state.peers.set(m.from, { id: m.from, user: m.user, team: m.team, tagId: m.tagId, wep: m.wep, last: performance.now() });
-          renderLobby();
-        } else if (m.kind === 'HIT') {
-          if (m.targetTagId === state.tagId || m.targetId === state.id) {
-            applyRedDamage(m.dmg || 30, m.attacker || 'Rakip', m.wep || 'AR-7', m.headshot);
+
+        if (m.kind === 'STATE' || m.kind === 'HELLO') {
+          state.peers.set(m.from, {
+            id: m.from,
+            user: m.user || 'Oyuncu',
+            team: m.team || 'orange',
+            isHost: !!m.isHost,
+            wep: m.wep || 'AR-7',
+            hp: typeof m.hp === 'number' ? m.hp : state.settings.maxHp,
+            maxHp: m.maxHp || state.settings.maxHp,
+            alive: m.alive !== false,
+            eliminated: !!m.eliminated,
+            inCombat: !!m.inCombat,
+            last: performance.now(),
+          });
+          if (state.screen === 'lobby') renderLobby();
+        } else if (m.kind === 'SETTINGS' && m.settings) {
+          if (!state.isHost) {
+            const oldMax = state.settings.maxHp;
+            Object.assign(state.settings, m.settings);
+            if (state.screen === 'lobby' && !state.eliminated && state.hp === oldMax) {
+              state.hp = state.settings.maxHp;
+            }
+            updateRulesSummaryUI();
+            updateEliminatedBannerUI();
+            if (aiDetector && aiDetector.setOptions) {
+              aiDetector.setOptions({ scoreThreshold: Number(state.settings.aiSens) || 0.34 }).catch(() => {});
+            }
           }
-        } else if (m.kind === 'SCORE') {
-          if (m.team === 'blue') state.blueScore = Math.max(state.blueScore, m.score);
-          else state.orangeScore = Math.max(state.orangeScore, m.score);
+        } else if (m.kind === 'HIT') {
+          const targetedMe = (m.targetId && m.targetId === state.id) || (!m.targetId && m.targetTeam === state.team);
+          if (targetedMe && state.screen === 'combat' && state.alive) {
+            applyRedDamage(m.dmg || 30, m.attacker || 'Rakip', m.wep || 'AR-7', !!m.headshot);
+          }
+        } else if (m.kind === 'ELIMINATED') {
+          const p = state.peers.get(m.from);
+          if (p) { p.hp = 0; p.alive = false; p.eliminated = true; p.inCombat = false; }
+          if (m.victimTeam === 'blue') state.orangeScore++; else state.blueScore++;
           updateCombatHud();
-          pushFeed(`${m.user} [${m.wep}] skor aldı!`, m.team === 'blue' ? 'sky' : 'orange');
+          if (state.screen === 'lobby') renderLobby();
+          pushFeed(`☠ ${m.victim} oyundan elendi! (${m.attacker} · ${m.wep})`, m.victimTeam === 'blue' ? 'orange' : 'sky');
+        } else if (m.kind === 'REJOIN') {
+          const p = state.peers.get(m.from);
+          if (p) { p.alive = true; p.eliminated = false; p.hp = state.settings.maxHp; p.inCombat = true; }
+          if (state.screen === 'lobby') renderLobby();
+          pushFeed(`↻ ${m.user} savaşa tekrar bağlandı!`, m.team === 'blue' ? 'sky' : 'orange');
+        } else if (m.kind === 'NEW_ROUND') {
+          applyNewRound(m.hostName);
         }
       } catch {}
     };
 
+    // Periodic heartbeat + host settings sync + rejoin countdown refresh
     setInterval(() => {
       if (state.screen === 'lobby' || state.screen === 'combat') {
-        sendUdp({ kind: 'HELLO', user: state.user, team: state.team, tagId: state.tagId, wep: state.wep.name });
+        sendMyState();
+        if (state.isHost) broadcastHostSettings();
         const now = performance.now();
-        for (const [k, p] of state.peers) if (now - p.last > 6000) state.peers.delete(k);
-        if (state.screen === 'lobby') renderLobby();
+        for (const [k, p] of state.peers) if (now - p.last > 7000) state.peers.delete(k);
+        if (state.screen === 'lobby') {
+          renderLobby();
+          if (state.eliminated) updateEliminatedBannerUI();
+        }
       }
     }, 1000);
 
@@ -556,7 +852,6 @@
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         const cloned = mats.map(m => {
           const nm = m.clone();
-          // Ensure zero mobile normal/bump aliasing static!
           nm.normalMap = null;
           nm.bumpMap = null;
           nm.envMapIntensity = 1.45;
@@ -577,7 +872,6 @@
               nm.color.setHex(0xf5b82e); nm.metalness = 0.96; nm.roughness = 0.16;
             }
           } else {
-            // YANKI Tactical satin anodized gunmetal + fiery orange
             if (n.includes('receiver')) { nm.color.setHex(0x282d38); nm.metalness = 0.85; nm.roughness = 0.26; }
             else if (n.includes('gunmetal')) { nm.color.setHex(0x1d212a); nm.metalness = 0.86; nm.roughness = 0.30; }
           }
@@ -592,7 +886,6 @@
       const pmrem = new THREE.PMREMGenerator(renderer);
       const envScene = new THREE.Scene();
       envScene.background = new THREE.Color(0x1e2536);
-      // 6-panel professional studio softbox cube for silky metallic speculars!
       const panels = [
         [0, 5, 0, 10, 10, 0xffffff, Math.PI/2, 0],
         [4, 2, 4, 8, 6, 0xfff3e0, 0, -Math.PI/4],
@@ -609,7 +902,7 @@
       return tex;
     }
 
-    // -- Armory 3D Showcase Scene (Cleanly Centered Between Left Stats & Right CTA!) --
+    // -- Armory 3D Showcase Scene --
     let armRen, armScene, armCam, armPivot, armYaw = -0.35, armDrag = false, armLx = 0;
     function initArmory3D() {
       if (armRen) return;
@@ -683,7 +976,6 @@
       initCombat3D();
       if (cmbWeaponNode) cmbRig.remove(cmbWeaponNode);
       cmbWeaponNode = new THREE.Group();
-      // Blender GLB muzzle is +X -> rotate +90° around Y so muzzle points forward along -Z!
       cmbWeaponNode.rotation.y = Math.PI / 2;
 
       const wep = await loadGlb(state.wep.glb);
@@ -705,25 +997,62 @@
     }
 
     // =========================================================================
-    // 5. LIVE REAR CAMERA + ON-DEVICE ARUCO 4x4 COLLAR-TAG SCANNER (12 Hz)
+    // 5. LIVE REAR CAMERA + OFFLINE MEDIAPIPE AI REAL HUMAN DETECTOR
     // =========================================================================
     const video = $('camVideo');
-    const scanCanvas = $('scanCanvas');
-    const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
     const arOverlay = $('arOverlayCanvas');
     const ovCtx = arOverlay.getContext('2d');
+    let aiDetector = null;
+    let lastVideoTime = -1;
+
+    async function initHumanAI() {
+      if (state.aiState === 'loading' || state.aiState === 'ready') return;
+      state.aiState = 'loading';
+      $('arStatusPill').textContent = 'AI İNSAN YÜKLENİYOR...';
+      $('arStatusPill').style.color = '#fbbf24';
+      try {
+        const mp = await import('./vendor/mediapipe/vision_bundle.js');
+        const wasmRoot = new URL('./vendor/mediapipe/wasm', location.href).href;
+        const modelPath = new URL('./vendor/mediapipe/efficientdet_lite0.tflite', location.href).href;
+        const vision = await mp.FilesetResolver.forVisionTasks(wasmRoot);
+        const makeOpts = (delegate) => ({
+          baseOptions: { modelAssetPath: modelPath, delegate },
+          runningMode: 'VIDEO',
+          scoreThreshold: Number(state.settings.aiSens) || 0.34,
+          maxResults: 5,
+          categoryAllowlist: ['person'],
+        });
+        try {
+          aiDetector = await mp.ObjectDetector.createFromOptions(vision, makeOpts('GPU'));
+        } catch {
+          aiDetector = await mp.ObjectDetector.createFromOptions(vision, makeOpts('CPU'));
+        }
+        state.aiState = 'ready';
+        $('arStatusPill').textContent = 'AI İNSAN TESPİTİ · CANLI';
+        $('arStatusPill').style.color = '#4ade80';
+      } catch (err) {
+        console.warn('MediaPipe init failed:', err);
+        state.aiState = 'fallback';
+        $('arStatusPill').textContent = 'KAMERA · MANUEL NİŞAN';
+        $('arStatusPill').style.color = '#fb923c';
+      }
+    }
 
     async function startRearCamera() {
-      if (state.camReady) return;
+      if (state.camReady && state.camStream) {
+        if (!aiDetector && state.aiState === 'idle') initHumanAI();
+        return;
+      }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false
         });
+        state.camStream = stream;
         video.srcObject = stream;
         await video.play();
         state.camReady = true;
-        $('arStatusPill').textContent = 'ARKA KAMERA · CANLI';
+        initHumanAI();
       } catch {
         state.camReady = false;
         $('arStatusPill').textContent = 'SİMÜLASYON MODU';
@@ -731,120 +1060,110 @@
       }
     }
 
-    function rot4x4CW(b) {
-      let r = 0;
-      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
-        if ((b >> (15 - (row*4+col))) & 1) r |= 1 << (15 - (col*4 + (3-row)));
+    function stopRearCamera() {
+      if (state.camStream) {
+        state.camStream.getTracks().forEach(t => t.stop());
+        state.camStream = null;
       }
-      return r;
+      video.srcObject = null;
+      state.camReady = false;
+      state.aiPeople = [];
+      state.aimLock = null;
     }
-    function popcnt(v) { let c = 0; while (v) { v &= v - 1; c++; } return c; }
 
-    function scanArUcoFromCamera() {
-      if (!state.camReady || video.readyState < 2) return;
-      const w = scanCanvas.width, h = scanCanvas.height;
-      scanCtx.drawImage(video, 0, 0, w, h);
-      const img = scanCtx.getImageData(0, 0, w, h).data;
-      const gray = new Uint8Array(w * h);
-      let sum = 0;
-      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
-        const g = (img[p]*77 + img[p+1]*150 + img[p+2]*29) >> 8;
-        gray[i] = g; sum += g;
-      }
-      const thr = (sum / gray.length) - 16;
-      const dark = new Uint8Array(w * h);
-      for (let i = 0; i < gray.length; i++) dark[i] = gray[i] < thr ? 1 : 0;
+    function runHumanDetectionFrame() {
+      if (state.screen !== 'combat' || !state.camReady || !aiDetector || video.readyState < 2) return;
+      if (video.currentTime === lastVideoTime) return;
+      lastVideoTime = video.currentTime;
 
-      const vis = new Uint8Array(w * h);
-      const found = [];
-      const q = new Int32Array(2500);
+      const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+      const ow = window.innerWidth, oh = window.innerHeight;
+      // Exact object-fit: cover mapping from native camera pixels to screen pixels!
+      const scale = Math.max(ow / vw, oh / vh);
+      const offX = (ow - vw * scale) * 0.5;
+      const offY = (oh - vh * scale) * 0.5;
 
-      for (let y = 4; y < h - 4; y += 2) {
-        for (let x = 4; x < w - 4; x += 2) {
-          const idx = y * w + x;
-          if (!dark[idx] || vis[idx]) continue;
-          let head = 0, tail = 0;
-          q[tail++] = idx; vis[idx] = 1;
-          let minX = x, maxX = x, minY = y, maxY = y;
-          while (head < tail && tail < 2400) {
-            const cur = q[head++], cx = cur % w, cy = (cur / w) | 0;
-            if (cx < minX) minX = cx; if (cx > maxX) maxX = cx;
-            if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
-            const ns = [cur+1, cur-1, cur+w, cur-w];
-            for (const ni of ns) {
-              if (ni > 0 && ni < gray.length && dark[ni] && !vis[ni]) { vis[ni] = 1; q[tail++] = ni; }
-            }
+      try {
+        const res = aiDetector.detectForVideo(video, performance.now());
+        const dets = (res && res.detections) ? res.detections : [];
+        const people = [];
+        for (const d of dets) {
+          const bb = d.boundingBox;
+          if (!bb) continue;
+          const sx = bb.originX * scale + offX;
+          const sy = bb.originY * scale + offY;
+          const sw = bb.width * scale;
+          const sh = bb.height * scale;
+          if (sw < 26 || sh < 44) continue;
+          const score = d.categories && d.categories[0] ? d.categories[0].score : 0.5;
+          // Estimate rough distance assuming ~1.7m standing human height
+          const distM = Math.max(1, Math.min(25, Math.round((oh * 0.85) / Math.max(40, sh) * 1.9)));
+          const headW = sw * 0.54;
+          const headH = sh * 0.24;
+          const headX = sx + (sw - headW) * 0.5;
+          const headY = sy;
+          people.push({ sx, sy, sw, sh, headX, headY, headW, headH, score, distM });
+        }
+        state.aiPeople = people;
+
+        // Check center crosshair lock on any detected real person
+        const cx = ow * 0.5, cy = oh * 0.5;
+        let locked = null;
+        for (const p of people) {
+          const pad = 12;
+          if (cx >= p.headX - pad && cx <= p.headX + p.headW + pad && cy >= p.headY - pad && cy <= p.headY + p.headH + pad) {
+            locked = { person: p, headshot: true };
+            break;
           }
-          const bw = maxX - minX + 1, bh = maxY - minY + 1;
-          if (bw < 10 || bh < 10 || bw > 95 || bh > 95) continue;
-          const asp = bw / bh;
-          if (asp < 0.72 || asp > 1.38) continue;
-
-          // Sample 6x6 ArUco grid
-          let lmin = 255, lmax = 0;
-          for (let r = 0; r < 6; r++) {
-            const sy = minY + Math.min(bh-1, Math.round((r+0.5)*bh/6));
-            for (let c = 0; c < 6; c++) {
-              const sx = minX + Math.min(bw-1, Math.round((c+0.5)*bw/6));
-              const v = gray[sy*w + sx];
-              if (v < lmin) lmin = v; if (v > lmax) lmax = v;
-            }
-          }
-          if (lmax - lmin < 40) continue;
-          const lthr = (lmin + lmax) >> 1;
-          let borderErr = 0, bits = 0;
-          for (let r = 0; r < 6; r++) {
-            const sy = minY + Math.min(bh-1, Math.round((r+0.5)*bh/6));
-            for (let c = 0; c < 6; c++) {
-              const sx = minX + Math.min(bw-1, Math.round((c+0.5)*bw/6));
-              const isW = gray[sy*w + sx] > lthr;
-              if (r===0 || r===5 || c===0 || c===5) { if (isW) borderErr++; }
-              else if (isW) bits |= 1 << (15 - ((r-1)*4 + (c-1)));
-            }
-          }
-          if (borderErr > 2) continue;
-
-          let rb = bits, best = null, bestD = 9;
-          for (let rot = 0; rot < 4; rot++) {
-            for (const entry of ARUCO_DICT) {
-              const d = popcnt(rb ^ entry.bits);
-              if (d < bestD) { bestD = d; best = entry; }
-            }
-            rb = rot4x4CW(rb);
-          }
-          if (best && bestD <= 1) {
-            found.push({
-              ...best,
-              vx: (minX + maxX) * 0.5 / w,
-              vy: (minY + maxY) * 0.5 / h,
-              vsize: bw / w,
-              distM: Math.max(1, Math.min(30, Math.round(0.08 / Math.max(0.015, (bw / w) * 1.05)))),
-            });
+          if (cx >= p.sx - pad && cx <= p.sx + p.sw + pad && cy >= p.sy - pad && cy <= p.sy + p.sh + pad) {
+            locked = { person: p, headshot: false };
+            break;
           }
         }
-      }
-      state.detectedTags = found;
+        state.aimLock = locked;
+
+        const ch = $('crosshair'), lt = $('lockTag');
+        if (locked) {
+          ch.className = locked.headshot ? 'headlock' : 'locked';
+          lt.style.display = 'block';
+          lt.style.background = locked.headshot ? 'rgba(251,191,36,.92)' : 'rgba(239,68,68,.90)';
+          lt.style.color = locked.headshot ? '#140c02' : '#fff';
+          lt.textContent = locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN HEDEF · ${locked.person.distM}m`;
+        } else {
+          ch.className = '';
+          lt.style.display = 'none';
+        }
+
+        if (state.aiState === 'ready') {
+          $('arStatusPill').textContent = people.length > 0
+            ? `AI İNSAN · ${people.length} HEDEF`
+            : 'AI İNSAN TESPİTİ · CANLI';
+        }
+      } catch {}
     }
-    setInterval(() => { if (state.screen === 'combat') scanArUcoFromCamera(); }, 85);
+
+    setInterval(runHumanDetectionFrame, 90);
 
     // =========================================================================
-    // 6. COMBAT DAMAGE / VISCERAL RED BLOOD VIGNETTE / SHOOTING LOGIC
+    // 6. COMBAT DAMAGE / VISCERAL RED VIGNETTE / ELIMINATION EXIT & REJOIN
     // =========================================================================
-    function pushFeed(txt, tone='orange') {
+    function pushFeed(txt, tone = 'orange') {
       const el = document.createElement('div');
       const bc = tone === 'red' ? 'rgba(239,68,68,.75)' : tone === 'sky' ? 'rgba(56,189,248,.6)' : 'rgba(249,115,22,.65)';
       el.className = 'feed-item glass';
       el.style.borderColor = bc;
       el.textContent = txt;
       $('feedBox').prepend(el);
-      setTimeout(() => el.remove(), 2600);
+      setTimeout(() => el.remove(), 2800);
     }
 
     function updateCombatHud() {
+      const maxHp = Math.max(1, state.settings.maxHp);
+      const pct = Math.max(0, Math.min(100, (state.hp / maxHp) * 100));
       $('lblHp').textContent = Math.max(0, Math.round(state.hp));
-      $('barHp').style.width = Math.max(0, state.hp) + '%';
-      $('barHp').style.background = state.hp <= 35 ? 'linear-gradient(90deg,#dc2626,#f87171)' : 'linear-gradient(90deg,#fff,#fdba74)';
-      $('lowHpPulse').style.display = state.hp > 0 && state.hp <= 35 ? 'block' : 'none';
+      $('barHp').style.width = pct + '%';
+      $('barHp').style.background = pct <= 35 ? 'linear-gradient(90deg,#dc2626,#f87171)' : 'linear-gradient(90deg,#fff,#fdba74)';
+      $('lowHpPulse').style.display = state.hp > 0 && pct <= 35 ? 'block' : 'none';
       $('lblMag').textContent = state.mag;
       $('lblRes').textContent = state.res;
       $('scBlue').textContent = String(state.blueScore).padStart(2, '0');
@@ -852,12 +1171,12 @@
     }
 
     function applyRedDamage(dmg, attacker, wepName, headshot) {
-      if (state.hp <= 0) return;
+      if (!state.alive || state.hp <= 0) return;
       state.hp = Math.max(0, state.hp - dmg);
       state.hitFlash = 1.0;
       $('bloodVignette').style.opacity = '0.96';
-      playHitSound(true);
-      vib(70);
+      playHitSound(true, headshot);
+      vib(headshot ? 120 : 70);
 
       // 360° Directional Red Hit Arc
       const deg = [-65, -25, 0, 30, 70, 145, -140][Math.floor(Math.random()*7)];
@@ -870,28 +1189,87 @@
       const cw = $('combatWrap');
       cw.classList.remove('flinch'); void cw.offsetWidth; cw.classList.add('flinch');
 
-      pushFeed(`${attacker} [${wepName}] -${Math.round(dmg)} HP${headshot ? ' (KRİTİK)' : ''}`, 'red');
+      pushFeed(`${attacker} [${wepName}] -${Math.round(dmg)} HP${headshot ? ' (KAFA!)' : ''}`, 'red');
       updateCombatHud();
+      sendMyState();
 
       if (state.hp <= 0) {
-        $('downedTxt').textContent = `${attacker} · ${wepName}${headshot ? ' (KAFA VURUŞU)' : ''}`;
+        state.alive = false;
+        sendUdp({
+          kind: 'ELIMINATED',
+          victim: state.user,
+          victimId: state.id,
+          victimTeam: state.team,
+          attacker,
+          wep: wepName,
+          headshot,
+        });
+        if (state.team === 'blue') state.orangeScore++; else state.blueScore++;
+        updateCombatHud();
+
+        const killerStr = `${attacker} · ${wepName}${headshot ? ' (KAFA VURUŞU)' : ''}`;
+        $('downedTxt').textContent = killerStr;
         $('downedOverlay').style.display = 'flex';
-        let sec = 3; $('lblRespawn').textContent = sec;
-        const iv = setInterval(() => {
-          sec--;
-          if (sec <= 0) {
-            clearInterval(iv);
-            state.hp = 100;
-            $('downedOverlay').style.display = 'none';
-            $('bloodVignette').style.opacity = '0';
-            updateCombatHud();
-          } else $('lblRespawn').textContent = sec;
-        }, 1000);
+
+        if (state.settings.deathMode === 'exit') {
+          // EXIT GAME TO LOBBY + OPTIONAL REJOIN PER HOST SETTINGS!
+          $('downedSub').textContent = 'ELENDİN · BAĞLANTI KESİLDİ';
+          $('downedBig').textContent = 'OYUNDAN ÇIKILIYOR';
+          $('downedFoot').textContent = state.settings.rejoinPolicy === 'off'
+            ? 'Lobiye dönülüyor (Tekrar bağlanma kapalı)...'
+            : 'Lobiye dönülüyor (Tekrar bağlanabilirsin)...';
+
+          state.eliminated = true;
+          state.eliminatedBy = killerStr;
+          const cdSec = getRejoinCooldownSec();
+          state.rejoinUnlockAt = Date.now() + cdSec * 1000 + 2100;
+          sendMyState();
+
+          setTimeout(() => {
+            if (state.screen === 'combat' && state.eliminated) {
+              $('downedOverlay').style.display = 'none';
+              $('bloodVignette').style.opacity = '0';
+              stopRearCamera();
+              gotoScreen('lobby');
+              updateEliminatedBannerUI();
+              sendMyState();
+            }
+          }, 2100);
+        } else {
+          // CLASSIC IN-COMBAT RESPAWN MODE
+          $('downedSub').textContent = 'SİNYAL KESİLDİ';
+          $('downedBig').textContent = 'VURULDUN';
+          let sec = 3;
+          $('downedFoot').innerHTML = `Yeniden doğuluyor: <strong>${sec}</strong> sn`;
+          const iv = setInterval(() => {
+            sec--;
+            if (sec <= 0 || state.screen !== 'combat') {
+              clearInterval(iv);
+              state.hp = state.settings.maxHp;
+              state.alive = true;
+              $('downedOverlay').style.display = 'none';
+              $('bloodVignette').style.opacity = '0';
+              updateCombatHud();
+              sendMyState();
+            } else {
+              $('downedFoot').innerHTML = `Yeniden doğuluyor: <strong>${sec}</strong> sn`;
+            }
+          }, 1000);
+        }
       }
     }
 
+    function pickActiveEnemyPeer() {
+      const enemyTeam = state.team === 'blue' ? 'orange' : 'blue';
+      const enemies = [...state.peers.values()].filter(p => p.team === enemyTeam);
+      // Prefer living enemy currently in combat!
+      const liveCombat = enemies.find(p => p.alive && p.inCombat);
+      if (liveCombat) return liveCombat;
+      return enemies.find(p => p.alive) || null;
+    }
+
     function fireWeapon() {
-      if (state.hp <= 0 || state.reloadT >= 0) return;
+      if (!state.alive || state.hp <= 0 || state.reloadT >= 0) return;
       if (state.mag <= 0) { startReload(); return; }
       state.mag--;
       state.fireCd = 60 / state.wep.rpm;
@@ -900,45 +1278,63 @@
       playShot(state.wep);
       vib(20);
 
-      // Check real ArUco locked opponent near center crosshair!
-      let hitEnemy = null, headshot = false;
-      for (const tag of state.detectedTags) {
-        if (tag.team === 'cal' || tag.team === state.team) continue;
-        const headY = tag.vy - tag.vsize * 1.45;
-        const distHead = Math.hypot(0.5 - tag.vx, 0.5 - headY);
-        const distBody = Math.hypot(0.5 - tag.vx, 0.5 - tag.vy);
-        if (distHead < 0.14) { hitEnemy = tag; headshot = true; break; }
-        if (distBody < 0.20) { hitEnemy = tag; headshot = false; break; }
-      }
+      const enemyTeam = state.team === 'blue' ? 'orange' : 'blue';
 
-      if (hitEnemy) {
-        const dmg = Math.round(state.wep.dmg * (headshot ? 2.2 : 1.0));
-        showHitMarker();
-        sendUdp({ kind: 'HIT', targetTagId: hitEnemy.id, dmg, attacker: state.user, wep: state.wep.name, headshot });
-        if (state.team === 'blue') state.blueScore++; else state.orangeScore++;
-        sendUdp({ kind: 'SCORE', team: state.team, score: state.team === 'blue' ? state.blueScore : state.orangeScore, user: state.user, wep: state.wep.name });
-        pushFeed(`${state.user} [${state.wep.name}] ✕ [${hitEnemy.call}]${headshot ? ' (HEADSHOT)' : ''}`, 'orange');
+      if (state.camReady && state.aiState === 'ready') {
+        // REAL ON-DEVICE AI HUMAN TARGETING!
+        if (state.aimLock) {
+          const hs = state.aimLock.headshot;
+          const dmg = Math.max(1, Math.round(state.wep.dmg * state.settings.dmgMult * (hs ? state.settings.hsMult : 1.0)));
+          showHitMarker(hs);
+          const targetPeer = pickActiveEnemyPeer();
+          sendUdp({
+            kind: 'HIT',
+            targetId: targetPeer ? targetPeer.id : '',
+            targetTeam: enemyTeam,
+            dmg,
+            attacker: state.user,
+            wep: state.wep.name,
+            headshot: hs,
+          });
+          if (targetPeer) {
+            targetPeer.hp = Math.max(0, targetPeer.hp - dmg);
+            pushFeed(`${state.user} [${state.wep.name}] ▸ ${targetPeer.user} -${dmg} HP${hs ? ' (KAFA!)' : ''}`, hs ? 'red' : 'orange');
+          } else {
+            pushFeed(`${state.user} [${state.wep.name}] ▸ İNSAN HEDEF -${dmg} HP${hs ? ' (KAFA!)' : ''}`, hs ? 'red' : 'orange');
+          }
+        }
+      } else if (state.camReady && state.aiState === 'fallback') {
+        // Fallback manual fire if old device lacks WASM
+        const targetPeer = pickActiveEnemyPeer();
+        if (targetPeer) {
+          const dmg = Math.max(1, Math.round(state.wep.dmg * state.settings.dmgMult));
+          showHitMarker(false);
+          sendUdp({ kind: 'HIT', targetId: targetPeer.id, targetTeam: enemyTeam, dmg, attacker: state.user, wep: state.wep.name, headshot: false });
+          pushFeed(`${state.user} [${state.wep.name}] ▸ ${targetPeer.user} -${dmg} HP`, 'orange');
+        }
       } else if (!state.camReady) {
-        // Fallback simulation target hit check
+        // Simulation courtyard fallback (e.g. desktop test without camera)
         const st = state.simTarget;
-        if (st.respawn <= 0 && Math.hypot(0.5 - st.x, 0.5 - st.y) < 0.11) {
-          showHitMarker();
-          st.hp -= state.wep.dmg;
+        if (st.respawn <= 0 && Math.hypot(0.5 - st.x, 0.5 - st.y) < 0.12) {
+          showHitMarker(false);
+          const dmg = Math.round(state.wep.dmg * state.settings.dmgMult);
+          st.hp -= dmg;
           if (st.hp <= 0) {
             st.respawn = 2.5;
             if (state.team === 'blue') state.blueScore++; else state.orangeScore++;
-            pushFeed(`${state.user} [${state.wep.name}] ✕ [T01] Arda`, 'orange');
+            pushFeed(`${state.user} [${state.wep.name}] ✕ Rakip (Simülasyon)`, 'orange');
           }
         }
       }
       updateCombatHud();
     }
 
-    function showHitMarker() {
+    function showHitMarker(headshot = false) {
       const hm = $('hitMarker');
+      hm.querySelector('svg').setAttribute('stroke', headshot ? '#fbbf24' : '#fb923c');
       hm.style.display = 'block';
-      playHitSound(false);
-      clearTimeout(hm._t); hm._t = setTimeout(() => hm.style.display = 'none', 180);
+      playHitSound(false, headshot);
+      clearTimeout(hm._t); hm._t = setTimeout(() => hm.style.display = 'none', 190);
     }
 
     function startReload() {
@@ -948,59 +1344,153 @@
     }
 
     // =========================================================================
-    // 7. UI WIRING (LOGIN -> LOBBY -> 8-WEAPON ARMORY -> AR COMBAT)
+    // 7. UI WIRING (LOGIN -> LOBBY -> HOST SETTINGS -> ARMORY -> AR COMBAT)
     // =========================================================================
     function gotoScreen(name) {
+      if (state.screen === 'combat' && name !== 'combat') {
+        state.firing = false;
+        state.ads = false;
+      }
       state.screen = name;
       ['Login','Lobby','Armory','Combat'].forEach(s => $('scr'+s).classList.toggle('hidden', s.toLowerCase() !== name));
-      if (name === 'lobby') renderLobby();
+      if (name === 'lobby') {
+        $('hostBadge').classList.toggle('hidden', !state.isHost);
+        $('btnHostNewRound').classList.toggle('hidden', !state.isHost);
+        updateRulesSummaryUI();
+        updateEliminatedBannerUI();
+        renderLobby();
+        sendMyState();
+      }
       if (name === 'armory') refreshArmoryModel();
-      if (name === 'combat') { startRearCamera(); loadCombatWeapon(); updateCombatHud(); }
+      if (name === 'combat') {
+        state.alive = true;
+        if (state.hp <= 0) state.hp = state.settings.maxHp;
+        startRearCamera();
+        loadCombatWeapon();
+        updateCombatHud();
+        sendMyState();
+      }
     }
 
     function setTeam(t) {
       state.team = t;
       $('btnTeamBlue').className = 'team-btn' + (t === 'blue' ? ' blue-on' : '');
       $('btnTeamOrange').className = 'team-btn' + (t === 'orange' ? ' orange-on' : '');
-      $('selTagId').value = t === 'blue' ? '0' : '20';
     }
     $('btnTeamBlue').onclick = () => setTeam('blue');
     $('btnTeamOrange').onclick = () => setTeam('orange');
 
+    function setRole(isHost) {
+      state.isHost = isHost;
+      $('btnRoleHost').className = 'team-btn' + (isHost ? ' host-on' : '');
+      $('btnRoleJoin').className = 'team-btn' + (!isHost ? ' blue-on' : '');
+    }
+    $('btnRoleHost').onclick = () => setRole(true);
+    $('btnRoleJoin').onclick = () => setRole(false);
+
     $('btnEnterLobby').onclick = () => {
       state.user = ($('inpUser').value || 'Oyuncu').trim();
       state.room = ($('inpRoom').value || '4826').trim();
-      state.tagId = Number($('selTagId').value);
+      state.hp = state.settings.maxHp;
+      state.alive = true;
+      state.eliminated = false;
       localStorage.setItem('yanki_user', state.user);
       localStorage.setItem('yanki_room', state.room);
       $('lblRoom').textContent = state.room;
       gotoScreen('lobby');
+      if (state.isHost) broadcastHostSettings();
     };
 
     function renderLobby() {
-      const tagCall = ARUCO_DICT.find(d => d.id === state.tagId)?.call || 'M01';
-      const all = [{ id: state.id, user: state.user + ' (Sen)', team: state.team, tagCall, wep: state.wep.name }];
-      for (const p of state.peers.values()) {
-        all.push({ id: p.id, user: p.user, team: p.team, tagCall: ARUCO_DICT.find(d => d.id === p.tagId)?.call || 'T01', wep: p.wep });
-      }
+      const me = {
+        id: state.id,
+        user: state.user + ' (Sen)',
+        team: state.team,
+        isHost: state.isHost,
+        wep: state.wep.name,
+        hp: Math.round(state.hp),
+        alive: state.alive,
+        eliminated: state.eliminated,
+        inCombat: state.screen === 'combat',
+      };
+      const all = [me, ...state.peers.values()];
       const b = all.filter(x => x.team === 'blue');
       const o = all.filter(x => x.team === 'orange');
       $('cntBlue').textContent = `${b.length} / 4`;
       $('cntOrange').textContent = `${o.length} / 4`;
-      const row = (x, col) => `<div class="player-row"><div><strong style="color:${col}" class="mono">[${x.tagCall}]</strong> ${x.user}</div><span class="mono" style="font-size:11px;color:#94a3b8;">${x.wep}</span></div>`;
-      $('listBlue').innerHTML = b.map(x => row(x, '#38bdf8')).join('') || '<div style="padding:10px;font-size:12px;color:#64748b;">Aynı Wi-Fi bekleniyor...</div>';
-      $('listOrange').innerHTML = o.map(x => row(x, '#fb923c')).join('') || '<div style="padding:10px;font-size:12px;color:#64748b;">Aynı Wi-Fi bekleniyor...</div>';
+
+      const row = (x, col) => {
+        const hostStar = x.isHost ? '<span style="color:#fbbf24;margin-right:4px;">★</span>' : '';
+        let badge = '<span class="st-pill st-lobby mono">LOBİDE</span>';
+        if (x.eliminated) badge = '<span class="st-pill st-elim mono">ELENDİ</span>';
+        else if (x.inCombat) badge = `<span class="st-pill st-live mono">SAVAŞTA · ${x.hp} HP</span>`;
+        return `<div class="player-row"><div>${hostStar}<strong style="color:${col}">${x.user}</strong> <span class="mono" style="font-size:10px;color:#94a3b8;margin-left:4px;">${x.wep}</span></div>${badge}</div>`;
+      };
+      $('listBlue').innerHTML = b.map(x => row(x, '#7dd3fc')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Wi-Fi Direct / Oyuncu bekleniyor...</div>';
+      $('listOrange').innerHTML = o.map(x => row(x, '#fdba74')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Wi-Fi Direct / Oyuncu bekleniyor...</div>';
       $('lblCurWep').textContent = state.wep.name;
     }
 
-    $('btnBackLogin').onclick = () => gotoScreen('login');
+    // Host Settings Modal wiring
+    function openSettingsModal() {
+      updateRulesSummaryUI();
+      const editable = state.isHost;
+      ['cfgDeathMode','cfgRejoin','cfgMaxHp','cfgDmgMult','cfgHsMult','cfgAiSens'].forEach(id => {
+        $(id).disabled = !editable;
+      });
+      if (editable) $('cfgRejoin').disabled = $('cfgDeathMode').value !== 'exit';
+      $('btnModalSave').classList.toggle('hidden', !editable);
+      $('btnModalNewRound').classList.toggle('hidden', !editable);
+      $('settingsRoleHint').textContent = editable
+        ? 'Oda kurucususun — kaydettiğinde tüm bağlı telefonların kuralları anında güncellenir.'
+        : 'Sadece Oda Kurucusu (★) oyun ayarlarını değiştirebilir. Aktif oda kurallarını görüntülüyorsun.';
+      $('settingsModal').classList.remove('hidden');
+    }
+
+    $('cfgDeathMode').onchange = () => {
+      if (state.isHost) $('cfgRejoin').disabled = $('cfgDeathMode').value !== 'exit';
+    };
+    $('btnOpenSettings').onclick = openSettingsModal;
+    $('btnCloseSettingsX').onclick = () => $('settingsModal').classList.add('hidden');
+    $('btnModalCancel').onclick = () => $('settingsModal').classList.add('hidden');
+
+    $('btnModalSave').onclick = () => {
+      if (!state.isHost) return;
+      state.settings.deathMode = $('cfgDeathMode').value;
+      state.settings.rejoinPolicy = $('cfgRejoin').value;
+      state.settings.maxHp = Number($('cfgMaxHp').value) || 100;
+      state.settings.dmgMult = Number($('cfgDmgMult').value) || 1.0;
+      state.settings.hsMult = Number($('cfgHsMult').value) || 2.0;
+      state.settings.aiSens = Number($('cfgAiSens').value) || 0.34;
+      if (!state.eliminated) state.hp = state.settings.maxHp;
+      if (aiDetector && aiDetector.setOptions) {
+        aiDetector.setOptions({ scoreThreshold: state.settings.aiSens }).catch(() => {});
+      }
+      updateRulesSummaryUI();
+      updateEliminatedBannerUI();
+      broadcastHostSettings();
+      $('settingsModal').classList.add('hidden');
+    };
+
+    const triggerHostNewRound = () => {
+      if (!state.isHost) return;
+      applyNewRound(state.user);
+      sendUdp({ kind: 'NEW_ROUND', hostName: state.user });
+      broadcastHostSettings();
+      $('settingsModal').classList.add('hidden');
+    };
+    $('btnModalNewRound').onclick = triggerHostNewRound;
+    $('btnHostNewRound').onclick = triggerHostNewRound;
+
+    $('btnBackLogin').onclick = () => { stopRearCamera(); gotoScreen('login'); };
     $('btnOpenArmory').onclick = () => gotoScreen('armory');
-    $('btnPlayAR').onclick = () => gotoScreen('combat');
+    $('btnPlayAR').onclick = rejoinCombatNow;
+    $('btnBannerRejoin').onclick = rejoinCombatNow;
     $('btnArmBack').onclick = () => gotoScreen('lobby');
-    $('btnEquipAndFight').onclick = () => gotoScreen('combat');
-    $('btnCombatMenu').onclick = () => gotoScreen('lobby');
+    $('btnEquipAndFight').onclick = rejoinCombatNow;
+    $('btnCombatMenu').onclick = () => { stopRearCamera(); gotoScreen('lobby'); };
     $('btnCombatArmory').onclick = () => gotoScreen('armory');
-    $('btnHitSelfTest').onclick = () => applyRedDamage(34, '[T01] Arda', 'AR-7', false);
+    $('btnHitSelfTest').onclick = () => applyRedDamage(Math.round(35 * state.settings.dmgMult), 'Test Rakibi', 'AR-7', false);
 
     // Build 8-weapon Armory strip
     const strip = $('armStrip');
@@ -1039,19 +1529,32 @@
     btnFire.addEventListener('pointerup', endFire);
     btnFire.addEventListener('pointercancel', endFire);
     btnFire.addEventListener('pointerleave', endFire);
-    $('btnAds').onclick = () => { state.ads = !state.ads; $('crosshair').style.opacity = state.ads ? '0' : '1'; $('btnAds').classList.toggle('btn-gold', state.ads); };
+    $('btnAds').onclick = () => { state.ads = !state.ads; $('crosshair').style.opacity = state.ads ? '0.35' : '1'; $('btnAds').classList.toggle('btn-gold', state.ads); };
     $('btnReload').onclick = startReload;
 
     // Match timer
     setInterval(() => {
-      if (state.screen !== 'combat') return;
-      state.timer = state.timer > 0 ? state.timer - 1 : 240;
-      $('lblTime').textContent = `${String(Math.floor(state.timer/60)).padStart(2,'0')}:${String(state.timer%60).padStart(2,'0')}`;
+      if (state.screen === 'combat') {
+        state.timer = state.timer > 0 ? state.timer - 1 : 240;
+        $('lblTime').textContent = `${String(Math.floor(state.timer/60)).padStart(2,'0')}:${String(state.timer%60).padStart(2,'0')}`;
+      }
     }, 1000);
 
     // =========================================================================
-    // 8. MAIN 60 FPS LOOP (ARMORY + AR COMBAT + ARUCO OVERLAY + BLOOD FADE)
+    // 8. MAIN 60 FPS LOOP (ARMORY + AR COMBAT + AI HUMAN BOXES + BLOOD FADE)
     // =========================================================================
+    function drawBrackets(ctx, x, y, w, h, color, lw = 2.5) {
+      const c = Math.max(12, Math.min(26, w * 0.22));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(x, y + c); ctx.lineTo(x, y); ctx.lineTo(x + c, y);
+      ctx.moveTo(x + w - c, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + c);
+      ctx.moveTo(x, y + h - c); ctx.lineTo(x, y + h); ctx.lineTo(x + c, y + h);
+      ctx.moveTo(x + w - c, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - c);
+      ctx.stroke();
+    }
+
     let lastT = performance.now();
     function loop(now) {
       const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -1075,7 +1578,8 @@
 
         if (state.hitFlash > 0) {
           state.hitFlash = Math.max(0, state.hitFlash - dt * 2.2);
-          $('bloodVignette').style.opacity = String(Math.max(state.hp <= 35 ? 0.35 : 0, state.hitFlash * 0.96));
+          const lowHp = (state.hp / Math.max(1, state.settings.maxHp)) <= 0.35;
+          $('bloodVignette').style.opacity = String(Math.max(lowHp ? 0.35 : 0, state.hitFlash * 0.96));
         }
 
         // Reload timeline
@@ -1095,9 +1599,10 @@
           }
         }
 
-        // Draw ArUco Overhead Lock Markers (or simulation fallback courtyard)
+        // Draw AI Real Human Target Overlay
         const ow = arOverlay.width = window.innerWidth, oh = arOverlay.height = window.innerHeight;
         ovCtx.clearRect(0, 0, ow, oh);
+
         if (!state.camReady) {
           const sky = ovCtx.createLinearGradient(0, 0, 0, oh * 0.56);
           sky.addColorStop(0, '#2a5687'); sky.addColorStop(1, '#dac8a9');
@@ -1112,26 +1617,48 @@
             const sx = st.x * ow, sy = st.y * oh;
             ovCtx.fillStyle = '#181d26'; ovCtx.fillRect(sx-20, sy-10, 40, 64);
             ovCtx.fillStyle = '#d7a47e'; ovCtx.beginPath(); ovCtx.arc(sx, sy-26, 14, 0, Math.PI*2); ovCtx.fill();
-            ovCtx.strokeStyle = '#fb923c'; ovCtx.lineWidth = 2; ovCtx.strokeRect(sx-18, sy-44, 36, 36);
-            ovCtx.fillStyle = 'rgba(8,12,20,.82)'; ovCtx.fillRect(sx-62, sy-74, 124, 22);
-            ovCtx.fillStyle = '#fb923c'; ovCtx.font = 'bold 11px monospace'; ovCtx.textAlign = 'center';
-            ovCtx.fillText('◉ [T01] Arda · 11m', sx, sy-59);
+            drawBrackets(ovCtx, sx-28, sy-46, 56, 108, '#fb923c', 2.5);
           }
         } else {
-          // Real Rear Camera ArUco Collar-Tag Overhead Markers!
-          for (const t of state.detectedTags) {
-            const tx = t.vx * ow, ty = t.vy * oh;
-            const headY = ty - t.vsize * ow * 0.85;
-            const col = t.team === 'blue' ? '#38bdf8' : t.team === 'orange' ? '#fb923c' : '#22c55e';
-            ovCtx.strokeStyle = col; ovCtx.lineWidth = 2.5;
-            ovCtx.strokeRect(tx - 24, headY - 24, 48, 48);
-            ovCtx.fillStyle = 'rgba(8,12,20,.84)'; ovCtx.fillRect(tx - 68, headY - 56, 136, 24);
-            ovCtx.fillStyle = col; ovCtx.font = 'bold 12px monospace'; ovCtx.textAlign = 'center';
-            ovCtx.fillText(`◉ [${t.call}] · ${t.distM}m`, tx, headY - 40);
+          const enemyPeer = pickActiveEnemyPeer();
+          const enemyColor = state.team === 'blue' ? '#fb923c' : '#38bdf8';
+          for (const p of state.aiPeople) {
+            const isLocked = state.aimLock && state.aimLock.person === p;
+            const boxCol = isLocked ? (state.aimLock.headshot ? '#fbbf24' : '#ef4444') : enemyColor;
+            drawBrackets(ovCtx, p.sx, p.sy, p.sw, p.sh, boxCol, isLocked ? 3.2 : 2.2);
+
+            // Subtle Headshot Zone outline
+            ovCtx.strokeStyle = isLocked && state.aimLock.headshot ? 'rgba(251,191,36,.95)' : 'rgba(255,255,255,.35)';
+            ovCtx.lineWidth = 1.4;
+            ovCtx.setLineDash([4, 4]);
+            ovCtx.strokeRect(p.headX, p.headY, p.headW, p.headH);
+            ovCtx.setLineDash([]);
+
+            // Overhead Name + Live HP Bar
+            const lx = p.sx + p.sw * 0.5;
+            const ly = Math.max(28, p.sy - 12);
+            const label = enemyPeer
+              ? `◉ ${enemyPeer.user} · ${Math.round(enemyPeer.hp)} HP · ${p.distM}m`
+              : `◉ İNSAN HEDEF · ${p.distM}m`;
+            ovCtx.font = 'bold 11px monospace';
+            const tw = Math.max(120, ovCtx.measureText(label).width + 20);
+            ovCtx.fillStyle = 'rgba(7,10,16,.82)';
+            ovCtx.fillRect(lx - tw/2, ly - 24, tw, 20);
+            ovCtx.fillStyle = boxCol;
+            ovCtx.textAlign = 'center';
+            ovCtx.fillText(label, lx, ly - 10);
+
+            if (enemyPeer) {
+              const hpPct = Math.max(0, Math.min(1, enemyPeer.hp / Math.max(1, enemyPeer.maxHp || state.settings.maxHp)));
+              ovCtx.fillStyle = 'rgba(255,255,255,.16)';
+              ovCtx.fillRect(lx - tw/2, ly - 3, tw, 4);
+              ovCtx.fillStyle = hpPct <= 0.35 ? '#ef4444' : boxCol;
+              ovCtx.fillRect(lx - tw/2, ly - 3, tw * hpPct, 4);
+            }
           }
         }
 
-        // Render 3D First-Person Real GLB Weapon + Gloves (Full PUBG-style framing!)
+        // Render 3D First-Person Real GLB Weapon + Gloves
         if (cmbRen && cmbRig) {
           cmbRen.setSize(ow, oh, false);
           cmbCam.aspect = ow / oh;
@@ -1168,6 +1695,7 @@
     }
 
     selectWeapon(ARSENAL[0]);
+    updateRulesSummaryUI();
     requestAnimationFrame(loop);
   </script>
 </body>

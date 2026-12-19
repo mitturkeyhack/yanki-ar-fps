@@ -119,7 +119,27 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest
-            ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+            ): WebResourceResponse? {
+                val resp = assetLoader.shouldInterceptRequest(request.url) ?: return null
+                val path = request.url.path?.lowercase() ?: ""
+                val mime = when {
+                    path.endsWith(".wasm") -> "application/wasm"
+                    path.endsWith(".js") || path.endsWith(".mjs") -> "application/javascript"
+                    path.endsWith(".tflite") || path.endsWith(".task") || path.endsWith(".glb") -> "application/octet-stream"
+                    else -> resp.mimeType
+                }
+                val headers = HashMap<String, String>()
+                resp.responseHeaders?.let { headers.putAll(it) }
+                headers["Access-Control-Allow-Origin"] = "*"
+                return WebResourceResponse(
+                    mime,
+                    resp.encoding ?: "UTF-8",
+                    200,
+                    "OK",
+                    headers,
+                    resp.data
+                )
+            }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 webLoaded = true

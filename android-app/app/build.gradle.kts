@@ -11,8 +11,8 @@ android {
         applicationId = "com.yanki.arfps"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     buildTypes {
@@ -33,7 +33,7 @@ android {
         jvmTarget = "17"
     }
     androidResources {
-        noCompress += listOf("glb", "gltf", "onnx")
+        noCompress += listOf("glb", "gltf", "onnx", "tflite", "wasm")
     }
 }
 
