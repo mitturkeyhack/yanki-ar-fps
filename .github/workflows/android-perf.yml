@@ -1,8 +1,8 @@
-name: Android performance test APK
+name: YANKI local match test APK
 
 on:
   push:
-    branches: [ perf/android-frame-pacing ]
+    branches: [ sync/host-authority ]
 
 permissions:
   contents: read
@@ -24,6 +24,7 @@ jobs:
         run: |
           node --check android-app/app/src/main/assets/detector-worker.js
           node tests/perf.cjs
+          node tests/network.cjs
 
       - name: Vendor Three.js & MediaPipe AI Human Detector offline inside Android assets
         run: |
@@ -59,15 +60,16 @@ jobs:
       - name: Build separate debug app for device testing
         working-directory: android-app
         run: |
-          sed -i '/^ *debug { *$/a\            applicationIdSuffix = ".perf"' app/build.gradle.kts
-          grep -q 'applicationIdSuffix = ".perf"' app/build.gradle.kts
+          sed -i '/^ *debug { *$/a\            applicationIdSuffix = ".sync"' app/build.gradle.kts
+          grep -q 'applicationIdSuffix = ".sync"' app/build.gradle.kts
+          sed -i 's/android:label="YANKI AR"/android:label="YANKI Sync"/' app/src/main/AndroidManifest.xml
           gradle assembleDebug --no-daemon --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "${GITHUB_WORKSPACE}/YANKI-perf.apk"
-          ls -lh "${GITHUB_WORKSPACE}/YANKI-perf.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "${GITHUB_WORKSPACE}/YANKI-sync.apk"
+          ls -lh "${GITHUB_WORKSPACE}/YANKI-sync.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YANKI-perf
-          path: YANKI-perf.apk
+          name: YANKI-sync
+          path: YANKI-sync.apk
           retention-days: 7
