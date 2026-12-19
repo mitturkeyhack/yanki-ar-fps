@@ -57,19 +57,27 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build separate debug app for device testing
+      - name: Build the existing Sync package for offline signing
         working-directory: android-app
         run: |
           sed -i '/^ *debug { *$/a\            applicationIdSuffix = ".sync"' app/build.gradle.kts
           grep -q 'applicationIdSuffix = ".sync"' app/build.gradle.kts
           sed -i 's/android:label="YANKI AR"/android:label="YANKI Sync"/' app/src/main/AndroidManifest.xml
+          sed -i "s/versionCode = 3$/versionCode = $((1000 + GITHUB_RUN_NUMBER))/; s/versionName = \"1.2.0\"/versionName = \"1.3.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
+          sed -i '/^ *debug { *$/a\            signingConfig = null' app/build.gradle.kts
           gradle assembleDebug --no-daemon --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "${GITHUB_WORKSPACE}/YANKI-sync.apk"
-          ls -lh "${GITHUB_WORKSPACE}/YANKI-sync.apk"
+          mkdir -p "$RUNNER_TEMP/sync-stage"
+          cp app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/sync-stage/unsigned.apk"
+          # Keep the private signing key off CI. Use the Google Android SDK signer locally.
+          tools="$(find "$ANDROID_HOME/build-tools" -type f -path '*/lib/apksigner.jar' | sort -V | tail -1)"
+          test -n "$tools"
+          cp "$tools" "$RUNNER_TEMP/sync-stage/apksigner.jar"
+          java -jar "$tools" version
+          sha256sum "$tools"
 
-      - name: Upload APK Artifact
+      - name: Stage unsigned Sync build for private signing
         uses: actions/upload-artifact@v4
         with:
-          name: YANKI-sync
-          path: YANKI-sync.apk
-          retention-days: 7
+          name: sync-signing-input
+          path: ${{ runner.temp }}/sync-stage/
+          retention-days: 1
