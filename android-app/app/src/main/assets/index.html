@@ -1590,8 +1590,11 @@
     const threshold = () => [0.7,0.8,0.9].includes(state.settings.aiSens) ? state.settings.aiSens : .8;
     const wasmRoot = new URL('./vendor/mediapipe/wasm', location.href).href;
     const pose = new URL('./vendor/mediapipe/pose.task',location.href).href;
-    function clearDetection() {
-      priorPose=null; consecutive=0;
+    function clearDetection(expired=false) {
+      // A slow next inference must not keep a firing lock alive.
+      // The previous sample can still match the next distinct frame for up to 650 ms.
+      if (!expired) { priorPose=null; consecutive=0; }
+      if (state.aiState==='ready') $('arStatusPill').textContent='KAMERA · CANLI';
       state.aiPeople = [];
       state.aimLock = null;
       $('crosshair').className = '';
@@ -1605,7 +1608,7 @@
     function detectorReady() {
       state.aiState = 'ready';
       if (!state.camReady) return;
-      $('arStatusPill').textContent = 'AI İNSAN TESPİTİ · CANLI';
+      $('arStatusPill').textContent = 'KAMERA · CANLI';
       $('arStatusPill').style.color = '#4ade80';
     }
     // Some WebViews cannot load a worker from the local asset origin.
@@ -1814,9 +1817,8 @@
       }
 
       if (state.aiState === 'ready') {
-        $('arStatusPill').textContent = competitive()? (locked?'RENK EŞLEŞTİ':'RENK BEKLENİYOR') : people.length > 0
-          ? `AI İNSAN · ${people.length} HEDEF`
-          : 'AI İNSAN TESPİTİ · CANLI';
+        $('arStatusPill').textContent = competitive()? (locked?'RENK EŞLEŞTİ':'RENK BEKLENİYOR') :
+          locked ? 'HEDEF DOĞRULANDI' : priorPose ? 'KONTROL EDİLİYOR' : 'KAMERA · CANLI';
       }
     }
 
@@ -2190,7 +2192,7 @@
       }
 
       if (state.screen === 'combat') {
-        if (state.aiPeople.length && performance.now() - lastResult > 400) clearDetection();
+        if (state.aiPeople.length && performance.now() - lastResult > 400) clearDetection(true);
         if (state.firing && state.wep.auto) fireWeapon(performance.now(), true);
         state.recoil = Math.max(0, state.recoil - dt * 7.2);
         state.flash = Math.max(0, state.flash - dt * 24);

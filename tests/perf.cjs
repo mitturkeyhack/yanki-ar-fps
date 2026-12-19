@@ -65,7 +65,7 @@ async function tests(){
   const first=runHumanDetectionFrame();
   await new Promise(setImmediate);
   await runHumanDetectionFrame();assert.equal(sent,1);
-  detectorWorker.onmessage(response);await first;assert.equal(state.aimLock,null);
+  detectorWorker.onmessage(response);await first;assert.equal(state.aimLock,null);assert.equal(document.getElementById("arStatusPill").textContent,"KONTROL EDİLİYOR");
   clock+=215;showDetections(response.data,640,360);assert.ok(state.aimLock);
   showDetections({detections:[]},640,360);assert.equal(state.aimLock,null);
   const box=response.data.detections[0];
@@ -87,3 +87,18 @@ async function tests(){
 }
 vm.runInNewContext(source+'\n('+tests.toString()+')()',ctx)
   .catch(e=>{console.error(e);process.exitCode=1});
+
+// Exercise the same anatomy checks used by the worker and WebView.
+require(require('node:path').resolve(root,'pose-check.js'));
+const posePoints=Array.from({length:33},()=>({x:.5,y:.15,visibility:.98}));
+for(const [i,x,y] of [[11,.59,.3],[12,.41,.31],[23,.56,.69],[24,.44,.7],[13,.63,.5]])
+  posePoints[i]={x,y,visibility:.98};
+const describe=pts=>YankiPose.describe(pts,{width:640,height:360},.8);
+assert.ok(describe(posePoints)?.verified);
+for(const [i,change] of [[0,{y:.55}],[0,{visibility:.2}],[11,{visibility:.4}],
+    [23,{x:.32}],[24,{y:.1}],[12,{x:NaN}],[11,{x:.42}],[24,{y:1.5}]]){
+  const bad=posePoints.map(p=>({...p}));
+  Object.assign(bad[i],change);
+  assert.equal(describe(bad),null);
+}
+console.log('PASS: valid pose and eight inconsistent, obscured or invalid landmark sets');

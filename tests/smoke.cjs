@@ -35,10 +35,15 @@ const server=http.createServer((req,res)=>{
     await save('tablet');
     const photos=['person','room','sofa'].map(name=>'data:image/jpeg;base64,'+
       fs.readFileSync(process.env.RUNNER_TEMP+'/'+name+'.jpg').toString('base64'));
-    const counts=await page.evaluate(async photos=>{
+    const samples=await page.evaluate(async photos=>{
+      const strip=document.createElement('canvas');
+      strip.width=3*200;strip.height=160;
+      const brush=strip.getContext('2d');
       const counts=[];
       for (const photo of photos) {
         const img=new Image();img.src=photo;await img.decode();
+        const scale=Math.min(200/img.width,160/img.height);
+        brush.drawImage(img,counts.length*200,0,img.width*scale,img.height*scale);
         const canvas=document.createElement('canvas');
         canvas.width=640;canvas.height=Math.round(640*img.height/img.width);
         const ctx=canvas.getContext('2d');
@@ -63,8 +68,10 @@ const server=http.createServer((req,res)=>{
         }
         worker.terminate();counts.push(hits);
       }
-      return counts;
+      return {counts,preview:strip.toDataURL('image/jpeg')};
     },photos);
+    const {counts,preview}=samples;
+    fs.writeFileSync(process.env.RUNNER_TEMP+'/sync-stage/checks.jpg',Buffer.from(preview.split(',')[1],'base64'));
     console.log('Pose counts (person, room, sofa)',JSON.stringify(counts));
     if(counts[0].some(n=>n<1)||counts.slice(1).flat().some(Boolean)||errors.length)
       throw Error('UI or detector failed: '+errors.join(','));
