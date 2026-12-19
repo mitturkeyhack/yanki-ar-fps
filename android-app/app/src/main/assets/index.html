@@ -204,7 +204,7 @@
       </div>
 
       <div class="field">
-        <label>Oda Rolü</label>
+        <label>Oda Rolü · Bir kişi oda kursun</label>
         <div class="team-row">
           <button id="btnRoleHost" class="team-btn host-on">★ ODA KUR</button>
           <button id="btnRoleJoin" class="team-btn">ODAYA KATIL</button>
@@ -212,7 +212,7 @@
       </div>
 
       <button id="btnEnterLobby" class="btn btn-gold" style="grid-column:1 / -1;padding:13px;font-size:14px;">
-        LOBİYE GİR & WI-FI DIRECT BAĞLAN ▶
+        LOBİYE GİR ▶
       </button>
     </div>
   </section>
@@ -232,6 +232,7 @@
               TAKIM ÇATIŞMASI <span style="color:var(--orange)">4v4</span>
               <span id="hostBadge" class="mono" style="margin-left:6px;font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(251,191,36,.2);color:#fbbf24;border:1px solid rgba(251,191,36,.45);">★ KURUCU</span>
             </div>
+            <div id="roomStatus" class="mono" style="font-size:11px;color:#fbbf24;"></div>
             <div id="lobbyNetInfo" class="mono" style="font-size:10px;color:#4ade80;">Wi-Fi Direct Hazır · Router Gerektirmez</div>
           </div>
         </div>
@@ -245,7 +246,7 @@
 
       <!-- Nearby Wi-Fi Direct Discovered Phones Strip -->
       <div id="directPeersBar" class="glass strip-bar">
-        <span class="mono" style="color:#fb923c;font-weight:800;white-space:nowrap;">YAKINDAKİ TELEFONLAR:</span>
+        <span class="mono" style="color:#fb923c;font-weight:800;white-space:nowrap;">YAKIN CİHAZLAR:</span>
         <div id="directPeersList" style="display:flex;gap:6px;align-items:center;color:#94a3b8;">Taranıyor... (İki telefonda da Wi-Fi açık olmalı)</div>
       </div>
 
@@ -578,7 +579,7 @@
         const list = JSON.parse(jsonStr);
         const box = $('directPeersList');
         if (!list.length) {
-          box.innerHTML = '<span style="color:#94a3b8;">Yakında cihaz bulunamadı — iki telefonda da OTOMATİK BUL bas</span>';
+          box.innerHTML = '<span style="color:#94a3b8;">Cihaz görünmüyorsa katılan cihazda OTOMATİK BUL’a bas</span>';
           return;
         }
         box.innerHTML = '';
@@ -679,11 +680,12 @@
       const ban = $('eliminatedBanner');
       const playBtn = $('btnPlayAR');
       const win = state.blueScore===state.orangeScore ? 'BERABERE' : state.blueScore>state.orangeScore ? 'MAVİ KAZANDI' : 'TURUNCU KAZANDI';
-      if (ended || !online() || (!state.alive && !state.eliminated)) {
+      const pending = !state.isHost ? !selfConfirmed : [...state.peers.values()].some(p=>!p.confirmed);
+      if (ended || !online() || pending || (!state.alive && !state.eliminated)) {
         ban.classList.add('hidden');
         playBtn.disabled = true;
         playBtn.textContent = ended ? win+' · '+state.blueScore+' – '+state.orangeScore :
-          !online() ? 'KURUCU BEKLENİYOR' : 'YENİDEN DOĞUŞ BEKLENİYOR';
+          !online() ? 'KURUCU BEKLENİYOR' : pending ? 'BAĞLANTI ONAYI BEKLENİYOR' : 'YENİDEN DOĞUŞ BEKLENİYOR';
         return;
       }
       if (!state.eliminated) {
@@ -738,9 +740,29 @@
       endFire();
       resetTracking();
     };
+    let hostConflictUntil = 0, otherGuestUntil = 0;
+    function showRoomStatus() {
+      const now = performance.now();
+      const peers = [...state.peers.values()];
+      const waiting = state.isHost ? peers.filter(p=>!p.confirmed).length : 0;
+      const el = $('roomStatus');
+      const lead = state.isHost ? 'KURUCU' : 'KATILAN';
+      let label = '';
+      if (state.isHost && hostConflictUntil>now) label = 'İki kurucu var · Bir cihaz ODAYA KATIL seçsin';
+      else if (!online()) label = otherGuestUntil>now ? 'İki katılımcı var · Bir cihaz ODA KUR seçsin' :
+        'Kurucu aranıyor · Oda kodunu kontrol et';
+      else if (waiting) label = 'Yanıt bekleniyor · '+waiting+' cihaz';
+      else if (!peers.length) label = 'Diğer cihaz ODAYA KATIL seçsin';
+      else if (peers.every(p=>p.team===state.team)) label = 'Aynı takımdasınız · PROFİL’den takım değiştir';
+      else if (!state.isHost && !selfConfirmed) label = 'Kurucu onayı bekleniyor';
+      const count = 1 + peers.length;
+      el.textContent = lead+' · '+(label || 'BAĞLI · '+count+' oyuncu');
+      el.style.color = label ? '#fbbf24' : '#4ade80';
+    }
+    let selfConfirmed = false;
     function player(id, user, team, weapon) {
       return {id, user:cleanName(user), team, weapon, hp:state.settings.maxHp, life:1,
-        active:false, last:performance.now(), seen:0, lastShot:0, unlock:0, auto:false};
+        active:false, ack:id===state.id?performance.now():-Infinity, last:performance.now(), seen:0, lastShot:0, unlock:0, auto:false};
     }
     function revive(p) {
       p.hp = state.settings.maxHp;
@@ -766,6 +788,8 @@
       const key = [state.room,state.id,state.isHost].join('/');
       if (previousRoom === key && (state.isHost || online())) return;
       previousRoom = key;
+      hostConflictUntil = otherGuestUntil = 0;
+      selfConfirmed = state.isHost;
       manualTargets=false;
       roster.clear();
       snapshots.clear();
@@ -803,11 +827,11 @@
       for (const p of roster.values()) {
         if (p.id !== state.id && now - p.last > 7000) continue;
         rows.push([p.id,p.user,p.team,p.weapon,p.hp,p.life,p.active,
-          p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto]);
+          p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto,p.id===state.id || now-p.ack<4000]);
       }
       const packet = {kind:'SYNC2',session,round,rev:++revision,rows,blue,orange,hit,
         seconds:ended ? 0 : deadline ? Math.ceil((deadline-now)/1000) : 240,
-        settings:state.settings};
+        settings:state.settings,waiting:!deadline && !ended && rows.length===1};
       snapshots.set(packet.rev,now);
       for (const [rev,sent] of snapshots) {
         if (now-sent<2500 && snapshots.size<=256) break;
@@ -841,14 +865,17 @@
         }
         if (p.id!==state.id && now-p.last>7000 &&
             [...roster.values()].filter(r=>r.team===p.team && now-r.last<=7000).length>=4) return;
-        const changed = !p.seen || p.active!==m.active || p.weapon!==m.weapon || now-p.last>4000;
+        const firstAck = now-p.ack>=4000;
+        if (m.session===session && m.hostId===state.id && snapshots.has(m.base) &&
+            now-snapshots.get(m.base)<2500) p.ack=now;
+        const changed = (firstAck && now===p.ack) || !p.seen || p.active!==m.active || p.weapon!==m.weapon || now-p.last>4000;
         if (!deadline && !ended && p.team!==m.team &&
             [...roster.values()].filter(r=>r.team===m.team && now-r.last<=7000).length<4) p.team=m.team;
         p.last = now;
         p.seen = m.num;
         p.weapon = m.weapon;
         p.user = cleanName(m.user);
-        p.active = m.active === true;
+        p.active = m.active === true && (p.id===state.id || now-p.ack<4000);
         const rejoin = m.rejoin && m.session===session && m.round===round && m.life===p.life &&
           !p.hp && !p.auto && state.settings.rejoinPolicy!=='off' && now>=p.unlock && !expireRound();
         if (rejoin) revive(p);
@@ -907,6 +934,8 @@
             Number.isFinite(r[4]) && r[4]>=0 && Number.isSafeInteger(r[5]))) return;
       const me = m.rows.find(r=>r[0]===state.id);
       if (!me || !m.rows.some(r=>r[0]===hostId)) return;
+      const firstSync = !received || !online();
+      selfConfirmed = me[9]!==false;
       const changedRound = m.round!==round, changedLife = me[5]!==life;
       const wasAlive = state.alive;
       received=m.rev;
@@ -933,10 +962,10 @@
         if (changedRound) { manualTargets=false; joining=false; }
       }
       state.peers.clear();
-      for (const [id,user,team,weapon,hp,gen,active] of m.rows) {
+      for (const [id,user,team,weapon,hp,gen,active,wait,auto,confirmed] of m.rows) {
         if (id!==state.id) state.peers.set(id,{id,user:cleanName(user),team,life:gen,
           wep:weapons.get(weapon).name,hp,maxHp:state.settings.maxHp,alive:hp>0,
-          eliminated:!hp,isHost:id===hostId,inCombat:active});
+          eliminated:!hp,isHost:id===hostId,confirmed:confirmed!==false,inCombat:active && confirmed!==false});
       }
       if (state.peers.size>1 && !manualTargets) {
         manualTargets=true;
@@ -983,6 +1012,7 @@
         renderLobby();
         updateEliminatedBannerUI();
       }
+      if (!state.isHost && firstSync) sendMyState();
       if (joining && state.alive && !ended) {
         joining=false;
         gotoScreen('combat');
@@ -993,10 +1023,41 @@
       try {
         const m=JSON.parse(raw);
         if (m.room!==state.room || !idOK(m.from) || m.from===state.id) return;
+        // Two default hosts must not silently form two different lobbies.
+        // Only empty, pre-match lobbies can yield. Ignore stale invitations
+        // after the guest has been accepted into a room.
+        if (state.isHost && m.kind==='SYNC2' && Array.isArray(m.rows) &&
+            m.rows.some(r=>r[0]===m.from) && m.session?.startsWith(m.from+'-')) {
+          if (state.screen!=='lobby') return;
+          const empty = !deadline && !ended && !state.peers.size;
+          if (empty && m.waiting===true && m.rows.length===1 && m.from<state.id) {
+            setRole(false);
+            openSession();
+            $('hostBadge').classList.add('hidden');
+            $('btnHostNewRound').classList.add('hidden');
+            $('settingsModal').classList.add('hidden');
+            updateEliminatedBannerUI();
+            renderLobby();
+            sendMyState();
+          } else if (!empty || !m.waiting) {
+            hostConflictUntil=performance.now()+2500;
+            showRoomStatus();
+          }
+          return;
+        }
         if (state.isHost) return handleRequest(m);
+        if (!hostId && m.kind==='PRESENCE2' && !m.hostId) {
+          otherGuestUntil=performance.now()+2500;
+          showRoomStatus();
+          return;
+        }
         if (m.kind!=='SYNC2') return;
-        if (!hostId && Number.isSafeInteger(m.rev) && m.rev>0 && typeof m.session==='string' && m.session.startsWith(m.from+'-') &&
+        if ((!hostId || (!online() && m.session!==session)) && Number.isSafeInteger(m.rev) && m.rev>0 && typeof m.session==='string' && m.session.startsWith(m.from+'-') &&
             Array.isArray(m.rows) && m.rows.some(r=>r[0]===state.id) && m.rows.some(r=>r[0]===m.from)) {
+          if (hostId) {
+            previousRoom='';
+            openSession();
+          }
           hostId=m.from;
           session=m.session;
         }
@@ -1012,8 +1073,17 @@
           else if (!p.hp && p.auto && now>=p.unlock && !expireRound()) revive(p);
         }
       }
-      sendMyState();
+      // Re-discover a restarted host after loss of both transports.
+      if (!state.isHost && hostId && performance.now()-lastSync>=5000) {
+        request('PRESENCE2',{hostId:'',session:'',user:state.user,team:state.team,
+          weapon:state.wep.id,active:false,rejoin:false});
+      } else sendMyState();
+      if (state.screen==='lobby') showRoomStatus();
       if (!online()) {
+        if (state.peers.size) {
+          state.peers.clear();
+          if (state.screen==='lobby') renderLobby();
+        }
         selected='';
         targetList.value='';
         refreshTargets();
@@ -1023,7 +1093,8 @@
     setInterval(heartbeat,1000);
 
     function rejoinCombatNow() {
-      if (!online() || ended) return;
+      if (!online() || ended || (!state.isHost && !selfConfirmed) ||
+          (state.isHost && [...state.peers.values()].some(p=>!p.confirmed))) return;
       if (!state.alive) {
         if (!state.eliminated || state.settings.rejoinPolicy==='off' || Date.now()<state.rejoinUnlockAt) return;
         joining=true;
@@ -1603,7 +1674,7 @@
 
     $('btnEnterLobby').onclick = () => {
       state.user = cleanName($('inpUser').value.trim());
-      state.room = ($('inpRoom').value || '4826').trim();
+      state.room = $('inpRoom').value.trim().toUpperCase() || '4826';
       openSession();
       localStorage.setItem('yanki_user', state.user);
       localStorage.setItem('yanki_room', state.room);
@@ -1613,6 +1684,7 @@
     };
 
     function renderLobby() {
+      showRoomStatus();
       const me = {
         id: state.id,
         user: state.user + ' (Sen)',
@@ -1633,12 +1705,13 @@
       const row = (x, col) => {
         const hostStar = x.isHost ? '<span style="color:#fbbf24;margin-right:4px;">★</span>' : '';
         let badge = '<span class="st-pill st-lobby mono">LOBİDE</span>';
-        if (x.eliminated) badge = '<span class="st-pill st-elim mono">ELENDİ</span>';
+        if (x.confirmed===false) badge = '<span class="st-pill st-lobby mono">ONAY BEKLENİYOR</span>';
+        else if (x.eliminated) badge = '<span class="st-pill st-elim mono">ELENDİ</span>';
         else if (x.inCombat) badge = `<span class="st-pill st-live mono">SAVAŞTA · ${x.hp} HP</span>`;
-        return `<div class="player-row"><div>${hostStar}<strong style="color:${col}">${x.user}</strong> <span class="mono" style="font-size:10px;color:#94a3b8;margin-left:4px;">${x.wep}</span></div>${badge}</div>`;
+        return `<div class="player-row"><div>${hostStar}<strong style="color:${col}">${x.user} · ${x.id.slice(-3)}</strong> <span class="mono" style="font-size:10px;color:#94a3b8;margin-left:4px;">${x.wep}</span></div>${badge}</div>`;
       };
-      $('listBlue').innerHTML = b.map(x => row(x, '#7dd3fc')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Wi-Fi Direct / Oyuncu bekleniyor...</div>';
-      $('listOrange').innerHTML = o.map(x => row(x, '#fdba74')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Wi-Fi Direct / Oyuncu bekleniyor...</div>';
+      $('listBlue').innerHTML = b.map(x => row(x, '#7dd3fc')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Mavi takım boş</div>';
+      $('listOrange').innerHTML = o.map(x => row(x, '#fdba74')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Turuncu takım boş</div>';
       $('lblCurWep').textContent = state.wep.name;
     }
 
