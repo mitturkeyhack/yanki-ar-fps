@@ -1,0 +1,73 @@
+name: Android performance test APK
+
+on:
+  push:
+    branches: [ perf/android-frame-pacing ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and bundle offline Three.js + GLTFLoader into APK assets
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify firing, frame sizing and detector timing
+        run: |
+          node --check android-app/app/src/main/assets/detector-worker.js
+          node tests/perf.cjs
+
+      - name: Vendor Three.js & MediaPipe AI Human Detector offline inside Android assets
+        run: |
+          mkdir -p /tmp/three-vendor
+          cd /tmp/three-vendor
+          npm init -y >/dev/null
+          npm install three@0.170.0 @mediapipe/tasks-vision@0.10.18 --no-audit --no-fund
+          VENDOR_DIR="${GITHUB_WORKSPACE}/android-app/app/src/main/assets/vendor"
+          mkdir -p "$VENDOR_DIR/mediapipe/wasm"
+          cp node_modules/three/build/three.module.min.js "$VENDOR_DIR/three.module.min.js"
+          cp node_modules/three/build/three.core.min.js "$VENDOR_DIR/three.core.min.js" 2>/dev/null || true
+          cp node_modules/three/examples/jsm/loaders/GLTFLoader.js "$VENDOR_DIR/GLTFLoader.js"
+          cp node_modules/three/examples/jsm/utils/BufferGeometryUtils.js "$VENDOR_DIR/BufferGeometryUtils.js"
+          sed -i "s|from 'three'|from './three.module.min.js'|g" "$VENDOR_DIR/GLTFLoader.js" "$VENDOR_DIR/BufferGeometryUtils.js"
+          sed -i "s|from '../utils/BufferGeometryUtils.js'|from './BufferGeometryUtils.js'|g" "$VENDOR_DIR/GLTFLoader.js"
+          cp node_modules/@mediapipe/tasks-vision/vision_bundle.mjs "$VENDOR_DIR/mediapipe/vision_bundle.js"
+          cp node_modules/@mediapipe/tasks-vision/wasm/* "$VENDOR_DIR/mediapipe/wasm/"
+          curl -fSL "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite" \
+            -o "$VENDOR_DIR/mediapipe/efficientdet_lite0.tflite"
+          ls -lh "$VENDOR_DIR" "$VENDOR_DIR/mediapipe" "$VENDOR_DIR/mediapipe/wasm"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build separate debug app for device testing
+        working-directory: android-app
+        run: |
+          sed -i '/^ *debug { *$/a\            applicationIdSuffix = ".perf"' app/build.gradle.kts
+          grep -q 'applicationIdSuffix = ".perf"' app/build.gradle.kts
+          gradle assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk "${GITHUB_WORKSPACE}/YANKI-perf.apk"
+          ls -lh "${GITHUB_WORKSPACE}/YANKI-perf.apk"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YANKI-perf
+          path: YANKI-perf.apk
+          retention-days: 7
