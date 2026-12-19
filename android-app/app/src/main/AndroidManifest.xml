@@ -33,6 +33,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.YankiFullscreen">
 
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"

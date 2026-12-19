@@ -606,7 +606,32 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
+    private var scan: RoomScan? = null
+    private fun stopScan() {
+        scan?.stop()
+        scan = null
+    }
+    override fun onPause() {
+        stopScan()
+        super.onPause()
+    }
+
     inner class YankiNativeBridge {
+        @JavascriptInterface
+        fun roomScan(enable: Boolean) {
+            runOnUiThread {
+                stopScan()
+                if (enable && running && !isFinishing) {
+                    val reader = RoomScan(this@MainActivity) { grid, status ->
+                        val args = JSONObject.quote(grid) + "," + JSONObject.quote(status)
+                        webView.evaluateJavascript("window.onRoomScan && window.onRoomScan($args)", null)
+                    }
+                    scan = reader
+                    reader.start()
+                }
+            }
+        }
+
         @JavascriptInterface
         fun sendUdp(jsonPayload: String) {
             val clean = jsonPayload.replace("\n", " ")

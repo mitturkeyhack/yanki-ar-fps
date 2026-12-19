@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI AR FPS v1.3 Sync Test</title>
+  <title>YANKI Sync 2.0</title>
   <style>
     :root {
       --bg: #070a10;
@@ -161,11 +161,119 @@
       position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center;
       background: radial-gradient(circle at center, rgba(85,4,8,.80), rgba(16,0,2,.97)); backdrop-filter: blur(5px);
     }
+    /* YANKI / Avlu */
+    :root{--blue:#2ce3fa;--orange:#ffac24;--card:rgba(10,16,26,.87)}
+    #scrLogin,#scrLobby,#scrArmory{
+      background:linear-gradient(0deg,#060a12d9,#060b1640 70%,#03081499),url('./courtyard.webp') center/cover;
+    }
+    #scrArmory{background-image:radial-gradient(ellipse at 58% 40%,#26344388,#070c15f7 80%),url('./courtyard.webp')}
+    .glass{border-radius:9px;border-color:#ffffff25;backdrop-filter:none;-webkit-backdrop-filter:none}
+    button,select{font-family:inherit;touch-action:manipulation}
+    .btn,.team-btn,.wep-tile{border-radius:7px;min-height:32px;letter-spacing:.03em}
+    .btn-gold,.team-btn.host-on,.mode.on{background:linear-gradient(110deg,#ffb32e,#ff921d);color:#171316;border:1px solid #ffd391;box-shadow:0 2px 12px #ff972630}
+    .btn-ghost,.team-btn{background:#101927dd;border:1px solid #ffffff35}
+    .btn-gold:not(.fire-trigger),.mode{font-style:italic;font-weight:950}
+    .login-box{max-width:670px;background:linear-gradient(135deg,#0a1625ef,#101420ed);border-top:2px solid #ffb12c}
+    .brand-icon{background:none;border:0}
+    .brand-icon svg{stroke:#fff;width:40px}
+    .brand{font-weight:950;font-style:italic}
+    .brand strong{font-size:26px;letter-spacing:.07em}
+    #scrLobby{padding:10px 16px;gap:5px}
+    .lobby-top{flex-wrap:wrap}
+    .team-panel{max-height:none;background:linear-gradient(115deg,#0c1421e8,#10151ed6)}
+    .team-panel-hd{font-size:14px;font-weight:950;font-style:italic}
+    .lobby-grid{margin:1px 0;grid-template-columns:1fr 32px 1fr}
+    .player-row{border-radius:3px;background:#ffffff09;min-height:31px}
+    .team-list,.arm-strip,.modal-card,.strip-bar,.login-box{touch-action:pan-x pan-y}
+    .team-list{overflow:auto}
+    .player-row strong{font-size:13px}
+    .modebar{display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px}
+    .mode{border:1px solid #fff4;background:#101726ef;color:#dae0eb;font-size:12px;padding:7px 18px;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+    .mode:disabled{opacity:.75}
+    #shirt,#quality{height:30px;font-size:12px;background:#121b28;color:white;border:1px solid #ffffff40;border-radius:5px;padding:0 7px}
+    #rulesBar{display:none}
+    #scrLobby #directPeersBar{margin-top:4px;padding:2px 8px}
+    #btnPlayAR{max-width:48%;font-size:13px!important}
+    .stat-card{width:clamp(134px,21vw,215px);background:#08101bc4}
+    .stat-fill{background:linear-gradient(90deg,#fcbf4c,#ff8e20)}
+    #armTitle{font-size:28px!important;font-style:italic}
+    .wep-tile{flex:1;min-width:88px;text-align:center;background:#09101de0}
+    .wep-tile.on{background:linear-gradient(#2d2319dd,#754312dd);border-color:#ffc74e}
+    .arm-mid{align-items:flex-end}
+    #btnEquipAndFight{position:absolute;right:15px;bottom:88px;padding:12px 24px!important}
+    .score-pill{position:absolute;left:50%;transform:translateX(-50%);gap:0;padding:0;background:#08101cf2;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);border:none;border-radius:0;font-size:17px}
+    .score-b,.score-o{color:white;border-radius:0;padding:6px 20px;font-size:19px}
+    .score-b{background:linear-gradient(90deg,#078caa,#064963);border-bottom:2px solid #18ecff}
+    .score-o{background:linear-gradient(90deg,#813003,#dc6900);border-bottom:2px solid #ffb430}
+    #lblTime{padding:0 12px}
+    #arStatusPill{max-width:24vw;font-size:10px!important}
+    .hp-card,.ammo-pill{background:linear-gradient(90deg,#02081291,transparent);border:none;text-shadow:0 2px 4px #000}
+    .hp-track{height:6px;width:17vw;box-shadow:0 1px 4px #0008}
+    #lblMag{font-size:22px}
+    .circle-btn,.fire-trigger{border:1.5px solid #fffe;color:#fff;background:#08142369;box-shadow:0 2px 6px #0005;display:grid;place-items:center;touch-action:none}
+    .fire-trigger{width:clamp(72px,21vh,106px);height:clamp(72px,21vh,106px);border-radius:50%}
+    .circle-btn{border-radius:50%}
+    .fire-trigger:active,#btnAds.btn-gold{background:#ff9f18cb}
+    #btnHitSelfTest{display:none}
+    #scanPanel{position:fixed;inset:0;z-index:65;display:flex;align-items:center;justify-content:center;background:#020711ed;padding:12px}
+    .scan-grid{display:grid;grid-template-columns:min(68vh,39vw) 1fr;gap:20px;width:min(780px,96vw);padding:16px;align-items:center;max-height:96vh;overflow:auto;touch-action:pan-y}
+    .scan-grid p{font-size:13px;line-height:1.45;color:#c8d3df;margin:10px 0}
+    .scan-grid button{padding:8px 12px;margin:3px 0}
+    #mapCanvas{width:100%;background:#080e18}
+    #scanMsg,#modeNote{font-size:11px;color:#ffd584}
+    #modeNote{padding:2px 5px;text-align:center}
+    #modeNote:empty{display:none}
+    .modal-card{display:block;overflow:auto}
+    .modal-head,.modal-grid,.modal-foot{margin:8px 0}
+    #roundResult{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(425px,85vw);padding:25px;text-align:center;z-index:58;box-shadow:0 0 0 100vmax #030812aa;background:#0c1522fa}
+    #roundResult h2{font-size:24px;margin:4px 0 11px;font-style:italic}
+    #roundResult button{padding:10px 25px;margin-top:12px}
+    [hidden]{display:none!important}
+    @media(max-height:430px),(max-width:800px){
+      #scrLobby{padding:6px 9px;gap:3px}
+      .lobby-top{gap:3px}
+      .lobby-top .brand-icon,.lobby-top #lobbyNetInfo{display:none}
+      .lobby-top .btn,.lobby-foot .btn{font-size:10px!important;padding:6px 8px!important}
+      .lobby-top>div:first-child{max-width:48%}
+      #roomStatus{font-size:10px!important}
+      .mode{padding:6px 12px}
+      .team-list{padding:3px;gap:2px}
+      .team-panel-hd{font-size:12px;padding:5px 9px}
+      .player-row{min-height:25px;padding:4px 6px}
+      .player-row strong{font-size:11px}
+      .player-row .mono:not(.st-pill){display:none}
+      .login-box{max-height:98vh;overflow:auto;gap:7px;padding:10px 14px}
+      .login-head{padding-bottom:4px}
+      .stat-row{margin-top:5px}
+      .arm-strip{gap:4px}
+      .wep-tile{padding:6px;min-width:74px}
+      #btnEquipAndFight{bottom:75px}
+    }
   </style>
 </head>
 <body>
 
   <!-- ===================== 1. KULLANICI ADI, TAKIM & ODA ROLÜ GİRİŞİ ===================== -->
+  <div id="scanPanel" class="hidden">
+    <div class="glass scan-grid">
+      <canvas id="mapCanvas" width="288" height="288"></canvas>
+      <div><div class="mono" style="color:#ffb332;font-size:11px">DENEYSEL · 12 × 12 m</div>
+        <h2>Alan taraması</h2>
+        <p>Boş alanda sırayla aynı noktada durun. Telefonu göğüs hizasında aynı yöne tutun. Sabit durup telefonu yavaşça çevirin.</p>
+        <p>Kareler 50 cm. Görüntü kaydedilmez. Paylaşırsan yaklaşık yüzey planı bu odanın yerel ağına gider. Bu plan isabeti belirlemez.</p>
+        <p id="scanMsg"></p>
+        <button class="btn btn-gold" id="startScan">TARA</button>
+        <button class="btn btn-ghost" id="shareGrid" disabled>ODADA PAYLAŞ</button>
+        <button class="btn btn-ghost" id="clearGrid">SİL</button>
+        <button class="btn btn-ghost" id="closeScan">KAPAT</button>
+      </div>
+    </div>
+  </div>
+  <div class="glass hidden" id="roundResult">
+    <div class="mono" style="color:#ffad26;letter-spacing:.15em;font-size:12px">YANKI　 /　 TUR SONU</div>
+    <h2 id="victor"></h2><div id="summary"></div>
+    <button id="closeResult" class="btn btn-gold">LOBİYE DÖN</button>
+  </div>
   <section id="scrLogin" class="screen">
     <div class="login-box glass">
       <div class="login-head">
@@ -176,8 +284,8 @@
             </svg>
           </div>
           <div>
-            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;">YANKI AR <span style="font-size:11px;color:#fb923c;">v1.2</span></div>
-            <div class="mono" style="font-size:10px;color:#94a3b8;">AI İNSAN TESPİTLİ 4v4 TAKTİK AR FPS</div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.0</span></div>
+            <div class="mono" style="font-size:10px;color:#94a3b8;">TAKIM ÇATIŞMASI　 /　 1v1 – 4v4</div>
           </div>
         </div>
         <div id="ipPill" class="mono" style="font-size:11px;color:#4ade80;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);padding:5px 10px;border-radius:8px;">
@@ -250,6 +358,16 @@
         <div id="directPeersList" style="display:flex;gap:6px;align-items:center;color:#94a3b8;">Taranıyor... (İki telefonda da Wi-Fi açık olmalı)</div>
       </div>
 
+      <div class="modebar">
+        <button id="freeMode" class="mode on">SERBEST</button>
+        <button id="rankMode" class="mode">REKABETÇİ</button>
+        <select id="shirt" aria-label="Üst rengi" hidden></select>
+        <select id="quality" aria-label="Cihaz performansı">
+          <option value="eco">Ekonomik</option><option value="balanced" selected>Dengeli</option><option value="high">Yüksek</option>
+        </select>
+        <button id="openScan" class="btn btn-ghost" style="font-size:11px;padding:4px 10px">ALAN TARA</button>
+      </div>
+      <div id="modeNote"></div>
       <!-- Active Match Rules Strip (Synced from Host) -->
       <div id="rulesBar" class="glass strip-bar mono" style="font-size:10px;color:#cbd5e1;">
         <span style="color:#fbbf24;font-weight:900;">KURALLAR:</span>
@@ -386,13 +504,13 @@
         <div style="display:flex;align-items:center;gap:10px;">
           <button id="btnArmBack" class="btn btn-ghost" style="padding:8px 14px;font-size:12px;">← LOBİ</button>
           <div>
-            <div class="mono" style="font-size:11px;color:#fb923c;">SİLAH SEÇİMİ · GERÇEK 3D PBR</div>
+            <div class="mono" style="font-size:11px;color:#fb923c;">SİLAH SEÇİMİ</div>
             <div id="armTitle" style="font-size:20px;font-weight:900;">AR-7 <span style="font-size:12px;color:var(--muted);font-weight:600;">M416</span></div>
           </div>
         </div>
         <div style="display:flex;gap:6px;">
-          <button data-skin="printstream" class="btn btn-gold skin-pill" style="padding:7px 12px;font-size:11px;">Printstream</button>
-          <button data-skin="yanki" class="btn btn-ghost skin-pill" style="padding:7px 12px;font-size:11px;">YANKI</button>
+          <button data-skin="printstream" class="btn btn-ghost skin-pill" style="padding:7px 12px;font-size:11px;">Buz</button>
+          <button data-skin="yanki" class="btn btn-gold skin-pill" style="padding:7px 12px;font-size:11px;">YANKI</button>
           <button data-skin="gold" class="btn btn-ghost skin-pill" style="padding:7px 12px;font-size:11px;">Altın</button>
         </div>
       </div>
@@ -483,11 +601,11 @@
       <!-- Bottom Right Fire / ADS / Reload -->
       <div class="hud-br">
         <div class="sub-btns">
-          <button id="btnAds" class="btn btn-ghost circle-btn">ADS</button>
-          <button id="btnReload" class="btn btn-ghost circle-btn">↻</button>
+          <button id="btnAds" class="btn btn-ghost circle-btn" aria-label="Nişan"><svg viewBox="0 0 32 32" width="29" height="29" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="11"/><path d="M1 16h9m12 0h9M16 1v9m0 12v9"/><circle cx="16" cy="16" r="2"/></svg></button>
+          <button id="btnReload" aria-label="Şarjör değiştir" class="btn btn-ghost circle-btn" style="font-size:26px">↻</button>
         </div>
         <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-          <button id="btnFire" class="btn btn-gold fire-trigger">ATEŞ</button>
+          <button id="btnFire" class="btn btn-gold fire-trigger" aria-label="Ateş"><svg viewBox="0 0 40 40" width="42" height="42" fill="currentColor"><path transform="rotate(38 20 20)" d="M15 13Q15 6 20 2Q25 6 25 13V30H15ZM15 32H25V36H15Z"/></svg></button>
           <div class="ammo-pill glass mono"><span id="lblMag">30</span><span style="font-size:11px;color:var(--muted)"> / <span id="lblRes">120</span></span></div>
         </div>
       </div>
@@ -529,7 +647,7 @@
       team: 'blue',
       isHost: true,
       wep: ARSENAL[0],
-      skin: 'printstream',
+      skin: 'yanki',
       hp: 100,
       alive: true,
       eliminated: false,
@@ -554,7 +672,7 @@
         maxHp: 100,
         dmgMult: 1.0,
         hsMult: 2.0,
-        aiSens: 0.34,
+        mode:'free', aiSens: 0.34,
       },
       simTarget: { x: 0.52, y: 0.50, vx: 0.08, hp: 100, respawn: 0 },
     };
@@ -681,6 +799,11 @@
       const playBtn = $('btnPlayAR');
       const win = state.blueScore===state.orangeScore ? 'BERABERE' : state.blueScore>state.orangeScore ? 'MAVİ KAZANDI' : 'TURUNCU KAZANDI';
       const pending = !state.isHost ? !selfConfirmed : [...state.peers.values()].some(p=>!p.confirmed);
+      if (!ended && online() && !pending && rosterIssue()) {
+        playBtn.disabled=true;
+        playBtn.textContent='RENKLERİ KONTROL ET';
+        return;
+      }
       if (ended || !online() || pending || (!state.alive && !state.eliminated)) {
         ban.classList.add('hidden');
         playBtn.disabled = true;
@@ -692,7 +815,7 @@
         ban.classList.add('hidden');
         playBtn.disabled = false;
         playBtn.className = 'btn btn-gold';
-        playBtn.textContent = '▶ ARKA KAMERAYLA SAVAŞA BAŞLA';
+        playBtn.textContent = '▶ MAÇA GİR';
         return;
       }
       ban.classList.remove('hidden');
@@ -760,8 +883,149 @@
       el.style.color = label ? '#fbbf24' : '#4ade80';
     }
     let selfConfirmed = false;
+    const presets = {
+      eco: [960,540,740000,480,320,30],
+      balanced: [1280,720,1300000,640,190,45],
+      high: [1920,1080,2050000,768,125,60]
+    };
+    let quality=localStorage.getItem('yanki_quality') || 'balanced';
+    if (!Object.hasOwn(presets,quality)) quality='balanced';
+    const profile=()=>presets[quality];
+    $('quality').value=quality;
+    $('quality').onchange=()=>{
+      quality=$('quality').value;
+      localStorage.setItem('yanki_quality',quality);
+    };
+    const palette={red:'Kırmızı',orange:'Turuncu',yellow:'Sarı',green:'Yeşil',cyan:'Turkuaz',blue:'Mavi',purple:'Mor',pink:'Pembe',black:'Siyah',white:'Beyaz'};
+    let shirt='', detectorMode='', lastColor='', consecutive=0, lastColorTime=-Infinity;
+    const competitive=()=>state.settings.mode==='ranked';
+    const validShirt=k=>typeof k==='string' && Object.prototype.hasOwnProperty.call(palette,k);
+    $('shirt').innerHTML='<option value="">Üst rengim…</option>'+Object.entries(palette)
+      .map(([k,name])=>'<option value="'+k+'">'+name+'</option>').join('');
+    function colorOf(rgb) {
+      if (!Array.isArray(rgb) || rgb.length!==3) return '';
+      const [r,g,b]=rgb, hi=Math.max(...rgb), lo=Math.min(...rgb), diff=hi-lo;
+      if (hi<52 && diff<19) return 'black';
+      if (lo>166 && diff<40) return 'white';
+      if (diff<42 || diff/hi<.34) return '';
+      let hue=hi===r?(g-b)/diff:hi===g?2+(b-r)/diff:4+(r-g)/diff;
+      hue=(hue*60+360)%360;
+      if (hue<12 || hue>348) return 'red';
+      const swatches=[[17,39,'orange'],[45,71,'yellow'],[86,155,'green'],[165,192,'cyan'],
+        [201,253,'blue'],[263,300,'purple'],[311,339,'pink']];
+      return swatches.find(([a,b])=>hue>=a && hue<=b)?.[2] || '';
+    }
+    function colorProblem(colors) {
+      if (colors.some(x=>!validShirt(x))) return 'Herkes üzerindeki düz rengi seçsin.';
+      if (new Set(colors).size!==colors.length) return 'Aynı renk var. Farklı üstler giyin veya Serbest seçin.';
+      return '';
+    }
+    function rosterIssue() {
+      if (!competitive()) return '';
+      if (!state.peers.size || ![...state.peers.values()].some(p=>p.team!==state.team)) return 'İki takımda da oyuncu gerekli.';
+      return colorProblem([shirt,...[...state.peers.values()].map(p=>p.shirt)]);
+    }
+    function matchedPeer(color) {
+      if (!competitive() || !online() || ended || !validShirt(color) || rosterIssue()) return null;
+      const p=[...state.peers.values()].find(p=>p.shirt===color);
+      return p && p.alive && p.inCombat && p.team!==state.team ? p : null;
+    }
+    function modeUI() {
+      const fixed=state.screen==='combat' || (state.isHost && !!deadline && !ended);
+      for (const [id,mode] of [['freeMode','free'],['rankMode','ranked']]) {
+        $(id).disabled=!state.isHost || fixed;
+        $(id).classList.toggle('on',state.settings.mode===mode);
+      }
+      $('shirt').hidden=!competitive();
+      $('shirt').value=shirt;
+      $('modeNote').textContent=rosterIssue() || (competitive()?'Gövde rengiyle eşleşir · Emin değilse puan vermez.':'');
+    }
+    function setMode(mode) {
+      if (!state.isHost || (deadline && !ended) || state.screen!=='lobby') return;
+      state.settings.mode=mode;
+      resetTracking();
+      publish();
+    }
+    $('freeMode').onclick=()=>setMode('free');
+    $('rankMode').onclick=()=>setMode('ranked');
+    $('shirt').onchange=()=>{
+      shirt=$('shirt').value;
+      modeUI();
+      sendMyState();
+    };
+
+    // Opt-in plan view. Each grid is 24x24 cells of 0.5 metres, four bits per hex digit.
+    const validGrid=x=>typeof x==='string' && /^[0-9a-f]{144}$/.test(x);
+    let draftGrid='', myGrid='', sharedGrid='', scanning=false, scanTimer=0;
+    function unionGrids(maps) {
+      const grids=maps.filter(validGrid);
+      if (!grids.length) return '';
+      return Array.from({length:144},(_,i)=>grids.reduce((bits,g)=>bits|parseInt(g[i],16),0).toString(16)).join('');
+    }
+    function drawPlan() {
+      if ($('scanPanel').classList.contains?.('hidden')!==false) return;
+      const c=$('mapCanvas').getContext('2d');
+      c.clearRect(0,0,288,288);
+      for(let i=0;i<576;i++){
+        const has=g=>parseInt(g[i>>2]||'0',16)&(1<<(i%4));
+        c.fillStyle=has(draftGrid)?'#ffb332':has(sharedGrid)?'#22cedc':'#172536';
+        c.fillRect((i%24)*12,Math.floor(i/24)*12,11,11);
+      }
+      c.fillStyle='#fff';c.beginPath();c.moveTo(144,134);c.lineTo(151,151);c.lineTo(137,151);c.fill();
+      $('shareGrid').disabled=scanning || !validGrid(draftGrid) || !/[1-9a-f]/.test(draftGrid);
+    }
+    function stopScan() {
+      if (scanning) nativeBridge?.roomScan?.(false);
+      scanning=false;
+      clearTimeout(scanTimer);
+      $('startScan').textContent='TARA';
+      drawPlan();
+    }
+    function hideScan() { stopScan(); $('scanPanel').classList.add('hidden'); }
+    $('openScan').onclick=()=>{
+      $('scanPanel').classList.remove('hidden');
+      $('scanMsg').textContent='Turuncu kendi taraman, mavi odada paylaşılan yüzeyler.';
+      drawPlan();
+    };
+    window.onRoomScan=(bits,message)=>{
+      if (!scanning) return;
+      if (validGrid(bits)) draftGrid=bits;
+      $('scanMsg').textContent=message;
+      if (!bits && !message.startsWith('Başladığın')) stopScan();
+      drawPlan();
+    };
+    $('startScan').onclick=()=>{
+      if (scanning) return stopScan();
+      if (!nativeBridge?.roomScan) { $('scanMsg').textContent='Tarama yalnızca desteklenen Android cihazlarda çalışır.'; return; }
+      draftGrid='';
+      scanning=true;
+      $('startScan').textContent='DURDUR';
+      $('scanMsg').textContent='Derinlik bekleniyor…';
+      drawPlan();
+      nativeBridge.roomScan(true);
+      scanTimer=setTimeout(()=>{
+        stopScan();
+        $('scanMsg').textContent=/[1-9a-f]/.test(draftGrid)?'Tarama hazır. İstersen odada paylaş.':'Veri yok. Aydınlık bir ortamda yeniden dene.';
+      },15000);
+    };
+    $('closeScan').onclick=hideScan;
+    $('shareGrid').onclick=()=>{
+      if (!validGrid(draftGrid) || scanning) return;
+      myGrid=draftGrid;
+      sendMyState();
+      $('scanMsg').textContent='Yüzeyler oda cihazlarına iletiliyor.';
+    };
+    $('clearGrid').onclick=()=>{
+      stopScan();
+      draftGrid=myGrid='';
+      sendMyState();
+      $('scanMsg').textContent='Kendi taraman kaldırıldı.';
+      drawPlan();
+    };
+    $('closeResult').onclick=()=>$('roundResult').classList.add('hidden');
+
     function player(id, user, team, weapon) {
-      return {id, user:cleanName(user), team, weapon, hp:state.settings.maxHp, life:1,
+      return {id,shirt:'',grid:'',kills:0,deaths:0, user:cleanName(user), team, weapon, hp:state.settings.maxHp, life:1,
         active:false, ack:id===state.id?performance.now():-Infinity, last:performance.now(), seen:0, lastShot:0, unlock:0, auto:false};
     }
     function revive(p) {
@@ -788,6 +1052,9 @@
       const key = [state.room,state.id,state.isHost].join('/');
       if (previousRoom === key && (state.isHost || online())) return;
       previousRoom = key;
+      draftGrid=myGrid=sharedGrid='';
+      shirt='';
+      $('roundResult').classList.add('hidden');
       hostConflictUntil = otherGuestUntil = 0;
       selfConfirmed = state.isHost;
       manualTargets=false;
@@ -811,7 +1078,7 @@
       round++;
       blue = orange = deadline = 0;
       ended = false;
-      for (const p of roster.values()) revive(p);
+      for (const p of roster.values()) { revive(p); p.kills=p.deaths=0; }
       publish();
     }
     function expireRound() {
@@ -827,9 +1094,10 @@
       for (const p of roster.values()) {
         if (p.id !== state.id && now - p.last > 7000) continue;
         rows.push([p.id,p.user,p.team,p.weapon,p.hp,p.life,p.active,
-          p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto,p.id===state.id || now-p.ack<4000]);
+          p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto,p.id===state.id || now-p.ack<4000,p.shirt,p.kills,p.deaths]);
       }
-      const packet = {kind:'SYNC2',session,round,rev:++revision,rows,blue,orange,hit,
+      const plan=hit ? undefined : unionGrids(rows.map(r=>roster.get(r[0]).grid));
+      const packet = {plan,kind:'SYNC2',session,round,rev:++revision,rows,blue,orange,hit,
         seconds:ended ? 0 : deadline ? Math.ceil((deadline-now)/1000) : 240,
         settings:state.settings,waiting:!deadline && !ended && rows.length===1};
       snapshots.set(packet.rev,now);
@@ -847,7 +1115,7 @@
     }
     function sendMyState() {
       if (state.screen === 'login') return;
-      request('PRESENCE2',{user:state.user,team:state.team,weapon:state.wep.id,
+      request('PRESENCE2',{grid:myGrid,shirt:competitive()?shirt:'',user:state.user,team:state.team,weapon:state.wep.id,
         active:state.screen === 'combat', rejoin:joining});
     }
     function handleRequest(m) {
@@ -868,7 +1136,12 @@
         const firstAck = now-p.ack>=4000;
         if (m.session===session && m.hostId===state.id && snapshots.has(m.base) &&
             now-snapshots.get(m.base)<2500) p.ack=now;
-        const changed = (firstAck && now===p.ack) || !p.seen || p.active!==m.active || p.weapon!==m.weapon || now-p.last>4000;
+        const color=validShirt(m.shirt)?m.shirt:'';
+        const grid=validGrid(m.grid)?m.grid:'';
+        const profileChanged=p.shirt!==color || p.grid!==grid;
+        p.shirt=color;
+        p.grid=grid;
+        const changed = profileChanged || (firstAck && now===p.ack) || !p.seen || p.active!==m.active || p.weapon!==m.weapon || now-p.last>4000;
         if (!deadline && !ended && p.team!==m.team &&
             [...roster.values()].filter(r=>r.team===m.team && now-r.last<=7000).length<4) p.team=m.team;
         p.last = now;
@@ -891,6 +1164,11 @@
       const victim = roster.get(m.target);
       if (!victim || !victim.active || !victim.hp || victim.team===p.team ||
           victim.life!==m.targetLife || now-victim.last>4000) return;
+      if (competitive()) {
+        const participants=[...roster.values()].filter(x=>now-x.last<=7000);
+        if (colorProblem(participants.map(x=>x.shirt)) || m.color!==victim.shirt || m.headshot ||
+            participants.filter(x=>x.shirt===m.color).length!==1) return;
+      }
       p.lastShot = m.num;
       const w = weapons.get(p.weapon);
       const hs = m.headshot === true;
@@ -898,6 +1176,7 @@
         (hs ? state.settings.hsMult : 1))));
       victim.hp -= damage;
       if (!victim.hp) {
+        p.kills++; victim.deaths++;
         if (p.team==='blue') blue++; else orange++;
         victim.auto = state.settings.deathMode==='respawn';
         victim.unlock = now + (victim.auto ? 3000 : 2100 + 1000*getRejoinCooldownSec());
@@ -914,12 +1193,13 @@
           '<option value="'+p.id+'">'+p.user+' · '+p.id.slice(-3)+'</option>').join('');
         targetList.value = selected;
       }
-      targetList.hidden = !online() || (!manualTargets && state.peers.size<=1) || ended;
+      targetList.hidden = competitive() || !online() || (!manualTargets && state.peers.size<=1) || ended;
       $('netStatus').textContent = !online() ? 'KURUCU BEKLENİYOR' : ended ? 'TUR BİTTİ' :
-        !targetList.hidden ? 'ELLE SEÇİM' : enemies.length ? '1v1' : 'RAKİP BEKLENİYOR';
+        competitive() ? 'RENK EŞLEŞTİRME' : !targetList.hidden ? 'ELLE SEÇİM' : enemies.length ? '1v1' : 'RAKİP BEKLENİYOR';
     }
     let manualTargets = false;
     function pickActiveEnemyPeer() {
+      if (competitive()) return matchedPeer(state.aimLock?.person?.color);
       if (!online() || ended || (!manualTargets && state.peers.size!==1)) return null;
       const p = manualTargets ? state.peers.get(selected) : state.peers.values().next().value;
       return p && p.alive && p.inCombat && p.team!==state.team ? p : null;
@@ -947,6 +1227,11 @@
           if (typeof m.settings?.[k]===typeof state.settings[k]) state.settings[k]=m.settings[k];
         }
       }
+      if (m.plan!==undefined) {
+        sharedGrid=validGrid(m.plan)?m.plan:'';
+        drawPlan();
+      }
+      const justEnded=state.timer>0 && m.seconds===0;
       state.blueScore=m.blue;
       state.orangeScore=m.orange;
       state.timer=m.seconds;
@@ -962,10 +1247,16 @@
         if (changedRound) { manualTargets=false; joining=false; }
       }
       state.peers.clear();
-      for (const [id,user,team,weapon,hp,gen,active,wait,auto,confirmed] of m.rows) {
-        if (id!==state.id) state.peers.set(id,{id,user:cleanName(user),team,life:gen,
+      for (const [id,user,team,weapon,hp,gen,active,wait,auto,confirmed,color,kills,deaths] of m.rows) {
+        if (id!==state.id) state.peers.set(id,{id,shirt:validShirt(color)?color:'',kills,deaths,user:cleanName(user),team,life:gen,
           wep:weapons.get(weapon).name,hp,maxHp:state.settings.maxHp,alive:hp>0,
           eliminated:!hp,isHost:id===hostId,confirmed:confirmed!==false,inCombat:active && confirmed!==false});
+      }
+      if (changedRound) $('roundResult').classList.add('hidden');
+      if (justEnded) {
+        $('victor').textContent=m.blue===m.orange?'BERABERE':m.blue>m.orange?'MAVİ KAZANDI':'TURUNCU KAZANDI';
+        $('summary').textContent='Mavi '+m.blue+'  –  '+m.orange+' Turuncu  ·  '+(me[11]||0)+' eleme  /  '+(me[12]||0)+' ölüm';
+        $('roundResult').classList.remove('hidden');
       }
       if (state.peers.size>1 && !manualTargets) {
         manualTargets=true;
@@ -1093,7 +1384,7 @@
     setInterval(heartbeat,1000);
 
     function rejoinCombatNow() {
-      if (!online() || ended || (!state.isHost && !selfConfirmed) ||
+      if (rosterIssue() || !online() || ended || (!state.isHost && !selfConfirmed) ||
           (state.isHost && [...state.peers.values()].some(p=>!p.confirmed))) return;
       if (!state.alive) {
         if (!state.eliminated || state.settings.rejoinPolicy==='off' || Date.now()<state.rejoinUnlockAt) return;
@@ -1124,6 +1415,7 @@
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         const cloned = mats.map(m => {
           const nm = m.clone();
+          nm.userData.owned = true;
           nm.normalMap = null;
           nm.bumpMap = null;
           nm.envMapIntensity = 1.45;
@@ -1144,7 +1436,7 @@
               nm.color.setHex(0xf5b82e); nm.metalness = 0.96; nm.roughness = 0.16;
             }
           } else {
-            if (n.includes('receiver')) { nm.color.setHex(0x282d38); nm.metalness = 0.85; nm.roughness = 0.26; }
+            if (n.includes('receiver')) { nm.color.setHex(0x303d5b); nm.metalness = 0.52; nm.roughness = 0.39; }
             else if (n.includes('gunmetal')) { nm.color.setHex(0x1d212a); nm.metalness = 0.86; nm.roughness = 0.30; }
           }
           nm.needsUpdate = true;
@@ -1178,12 +1470,20 @@
     // Keep the transparent 3D layer near 1.5 MP even on high-DPI tablets.
     function fitRenderer(renderer, w, h) {
       if (!w || !h) return false;
-      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1500000 / (w*h)));
+      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(profile()[2] / (w*h)));
       const canvas = renderer.domElement;
       if (canvas.width === Math.floor(w*ratio) && canvas.height === Math.floor(h*ratio)
           && renderer.getPixelRatio() === ratio) return false;
       renderer.setDrawingBufferSize(w, h, ratio);
       return true;
+    }
+    let armVersion=0, combatVersion=0, supportHand=null;
+    function clearModel(node) {
+      if (!node) return;
+      node.traverse(o=>{
+        if(o.isMesh) for (const m of [].concat(o.material||[])) if (m.userData?.owned) m.dispose();
+      });
+      node.removeFromParent();
     }
     let armRen, armScene, armCam, armPivot, armYaw = -0.35, armDrag = false, armLx = 0;
     function initArmory3D() {
@@ -1212,13 +1512,16 @@
 
     async function refreshArmoryModel() {
       initArmory3D();
-      while (armPivot.children.length) armPivot.remove(armPivot.children[0]);
+      const version=++armVersion;
       const m = await loadGlb(state.wep.glb);
+      if(version!==armVersion) return;
+      while (armPivot.children.length) clearModel(armPivot.children[0]);
       applySkinToModel(m, state.skin);
       m.scale.setScalar(state.wep.armScale);
       const box = new THREE.Box3().setFromObject(m);
       const center = box.getCenter(new THREE.Vector3());
       m.position.sub(center);
+      armPivot.position.set(.12,.02,0);
       armPivot.add(m);
     }
 
@@ -1254,22 +1557,20 @@
 
     async function loadCombatWeapon() {
       initCombat3D();
-      if (cmbWeaponNode) cmbRig.remove(cmbWeaponNode);
+      const version=++combatVersion;
+      const [wep,gloves]=await Promise.all([loadGlb(state.wep.glb),
+        state.wep.showGloves ? loadGlb('models/yanki_sleeves.glb').catch(()=>null) : null]);
+      if (version!==combatVersion) return;
+      clearModel(cmbWeaponNode);
       cmbWeaponNode = new THREE.Group();
       cmbWeaponNode.rotation.y = Math.PI / 2;
 
-      const wep = await loadGlb(state.wep.glb);
+
       applySkinToModel(wep, state.skin);
       cmbWeaponNode.add(wep);
 
-      if (state.wep.showGloves) {
-        try {
-          const gloves = await loadGlb('models/fps_gloves_yanki.glb');
-          gloves.traverse(o => { if (o.isMesh && o.material) { o.material.normalMap = null; o.material.bumpMap = null; } });
-          cmbWeaponNode.add(gloves);
-        } catch {}
-      }
-
+      supportHand=gloves?.getObjectByName('FPS_Hand_Left') || null;
+      if(gloves) cmbWeaponNode.add(gloves);
       cmbBolt = wep.getObjectByName('Bolt_Carrier') || null;
       cmbMag = wep.getObjectByName('Magazine_30rd') || null;
       cmbRig.add(cmbWeaponNode);
@@ -1294,6 +1595,7 @@
       };
     }
     function clearDetection() {
+      lastColor=''; consecutive=0;
       state.aiPeople = [];
       state.aimLock = null;
       $('crosshair').className = '';
@@ -1315,6 +1617,12 @@
       console.warn('Worker unavailable, reducing detection rate:', reason);
       detectorWorker?.terminate();
       detectorWorker = null;
+      if (competitive()) {
+        resetTracking();
+        state.aiState='fallback';
+        $('arStatusPill').textContent='RENK ANALİZİ AÇILAMADI';
+        return;
+      }
       state.aiState = 'loading';
       resetTracking();
       try {
@@ -1338,6 +1646,15 @@
       }
     }
     function initHumanAI() {
+      if (detectorMode!==state.settings.mode) {
+        detectorWorker?.terminate();
+        detectorWorker=null;
+        aiDetector?.close?.();
+        aiDetector=null;
+        detectorMode=state.settings.mode;
+        state.aiState='idle';
+        resetTracking();
+      }
       if (state.aiState === 'ready') return detectorReady();
       if (state.aiState === 'loading') return;
       state.aiState = 'loading';
@@ -1359,7 +1676,8 @@
           clearTimeout(timer);
           detectorReady();
         };
-        worker.postMessage({wasmRoot, options: detectorOptions('CPU')});
+        const pose=competitive()?new URL('./vendor/mediapipe/pose.task',location.href).href:null;
+        worker.postMessage({wasmRoot,pose,options:detectorOptions('CPU')});
       } catch (e) { useLocalDetector(e); }
     }
 
@@ -1371,7 +1689,7 @@
       const version = ++streamVersion;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: profile()[0] }, height: { ideal: profile()[1] }, frameRate:{ ideal:30,max:30 } },
           audio: false
         });
         if (version !== streamVersion) {
@@ -1426,7 +1744,7 @@
       const time = performance.now();
       if (document.hidden || busy || state.screen !== 'combat' || !state.camReady ||
           state.aiState !== 'ready' || video.readyState < 2 || video.currentTime === lastVideoTime ||
-          time - lastAnalysis < (detectorWorker ? 165 : 300)) return;
+          time - lastAnalysis < Math.max(profile()[4],detectorWorker ? 0 : 320,Math.min(480,analysisMs*1.25))) return;
       const version = trackingVersion;
       let vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return;
@@ -1436,7 +1754,7 @@
       try {
         let result;
         if (detectorWorker) {
-          const scale = Math.min(1, 640 / Math.max(vw, vh));
+          const scale = Math.min(1, profile()[3] / Math.max(vw, vh));
           const frame = await createImageBitmap(video, {
             resizeWidth: Math.round(vw*scale), resizeHeight: Math.round(vh*scale)
           });
@@ -1490,7 +1808,7 @@
         const headH = sh * 0.24;
         const headX = sx + (sw - headW) * 0.5;
         const headY = sy;
-        people.push({ sx, sy, sw, sh, headX, headY, headW, headH, score, distM });
+        people.push({ color:colorOf(d.rgb), sx, sy, sw, sh, headX, headY, headW, headH, score, distM });
       }
       state.aiPeople = people;
 
@@ -1510,6 +1828,16 @@
       }
       if (locked && people.some(p => p!==locked.person && cx>=p.sx-12 && cx<=p.sx+p.sw+12 &&
           cy>=p.sy-12 && cy<=p.sy+p.sh+12)) locked=null;
+      if (competitive()) {
+        const now=performance.now();
+        const color=locked?.person.color || '';
+        const match=matchedPeer(color);
+        consecutive=match && lastColor===color && now-lastColorTime<750 ? consecutive+1 : match?1:0;
+        lastColor=color;
+        lastColorTime=now;
+        if (!match || consecutive<2 || people.filter(p=>p.color===color).length!==1) locked=null;
+        else locked.headshot=false;
+      }
       state.aimLock = locked;
 
       const ch = $('crosshair'), lt = $('lockTag');
@@ -1518,14 +1846,14 @@
         lt.style.display = 'block';
         lt.style.background = locked.headshot ? 'rgba(251,191,36,.92)' : 'rgba(239,68,68,.90)';
         lt.style.color = locked.headshot ? '#140c02' : '#fff';
-        lt.textContent = locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN HEDEF · ${locked.person.distM}m`;
+        lt.textContent = competitive() ? (palette[locked.person.color]+' · '+matchedPeer(locked.person.color).user) : locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN HEDEF · ${locked.person.distM}m`;
       } else {
         ch.className = '';
         lt.style.display = 'none';
       }
 
       if (state.aiState === 'ready') {
-        $('arStatusPill').textContent = people.length > 0
+        $('arStatusPill').textContent = competitive()? (locked?'RENK EŞLEŞTİ':'RENK BEKLENİYOR') : people.length > 0
           ? `AI İNSAN · ${people.length} HEDEF`
           : 'AI İNSAN TESPİTİ · CANLI';
       }
@@ -1589,9 +1917,9 @@
       if (state.camReady && state.aiState === 'ready') {
         if (state.aimLock && now-lastResult<=400) {
           const target=pickActiveEnemyPeer();
-          if (target && (manualTargets || state.aiPeople.length===1)) {
+          if (target && (competitive() || manualTargets || state.aiPeople.length===1)) {
             request('SHOT2',{target:target.id,targetLife:target.life,weapon:state.wep.id,
-              headshot:state.aimLock.headshot});
+              headshot:state.aimLock.headshot,color:state.aimLock.person?.color});
           }
         }
       } else if (!state.camReady) {
@@ -1631,6 +1959,7 @@
     // 7. UI WIRING (LOGIN -> LOBBY -> HOST SETTINGS -> ARMORY -> AR COMBAT)
     // =========================================================================
     function gotoScreen(name) {
+      if (name!=='lobby') hideScan();
       if (state.screen === 'combat' && name !== 'combat') {
         endFire();
         stopRearCamera();
@@ -1685,9 +2014,10 @@
 
     function renderLobby() {
       showRoomStatus();
+      modeUI();
       const me = {
         id: state.id,
-        user: state.user + ' (Sen)',
+        shirt, user: state.user + ' (Sen)',
         team: state.team,
         isHost: state.isHost,
         wep: state.wep.name,
@@ -1708,7 +2038,7 @@
         if (x.confirmed===false) badge = '<span class="st-pill st-lobby mono">ONAY BEKLENİYOR</span>';
         else if (x.eliminated) badge = '<span class="st-pill st-elim mono">ELENDİ</span>';
         else if (x.inCombat) badge = `<span class="st-pill st-live mono">SAVAŞTA · ${x.hp} HP</span>`;
-        return `<div class="player-row"><div>${hostStar}<strong style="color:${col}">${x.user} · ${x.id.slice(-3)}</strong> <span class="mono" style="font-size:10px;color:#94a3b8;margin-left:4px;">${x.wep}</span></div>${badge}</div>`;
+        return `<div class="player-row"><div>${hostStar}<strong style="color:${col}">${x.user} · ${x.id.slice(-3)}${competitive()?' · '+(palette[x.shirt]||'—'):''}</strong> <span class="mono" style="font-size:10px;color:#94a3b8;margin-left:4px;">${x.wep}</span></div>${badge}</div>`;
       };
       $('listBlue').innerHTML = b.map(x => row(x, '#7dd3fc')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Mavi takım boş</div>';
       $('listOrange').innerHTML = o.map(x => row(x, '#fdba74')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Turuncu takım boş</div>';
@@ -1829,7 +2159,7 @@
     window.addEventListener('blur', endFire);
     window.addEventListener('resize', resetTracking);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { endFire(); resetTracking(); statsStart = 0; }
+      if (document.hidden) { hideScan(); endFire(); resetTracking(); statsStart = 0; }
     });
     $('btnAds').onclick = () => { state.ads = !state.ads; $('crosshair').style.opacity = state.ads ? '0.35' : '1'; $('btnAds').classList.toggle('btn-gold', state.ads); };
     $('btnReload').onclick = startReload;
@@ -1874,8 +2204,13 @@
       statsStart = now;
       frames = longestFrame = 0;
     }
+    let lastDraw=0;
     let lastT = performance.now();
     function loop(now) {
+      if (state.screen==='combat' && (cmbRen || detectorWorker) && now-lastDraw<1000/profile()[5]-.5) {
+        requestAnimationFrame(loop);return;
+      }
+      lastDraw=now;
       if (!stats.hidden && state.screen === 'combat' && !document.hidden) samplePerformance(now);
       else statsStart = 0;
       const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -1947,24 +2282,19 @@
           const chosen = state.aimLock && pickActiveEnemyPeer();
           const enemyColor = state.team === 'blue' ? '#fb923c' : '#38bdf8';
           for (const p of state.aiPeople) {
+            if (!competitive() && !state.aimLock) continue;
             const isLocked = state.aimLock && state.aimLock.person === p;
             const boxCol = isLocked ? (state.aimLock.headshot ? '#fbbf24' : '#ef4444') : enemyColor;
+            if (competitive() && !isLocked) continue;
             drawBrackets(ovCtx, p.sx, p.sy, p.sw, p.sh, boxCol, isLocked ? 3.2 : 2.2);
-
-            // Subtle Headshot Zone outline
-            ovCtx.strokeStyle = isLocked && state.aimLock.headshot ? 'rgba(251,191,36,.95)' : 'rgba(255,255,255,.35)';
-            ovCtx.lineWidth = 1.4;
-            ovCtx.setLineDash([4, 4]);
-            ovCtx.strokeRect(p.headX, p.headY, p.headW, p.headH);
-            ovCtx.setLineDash([]);
 
             // Overhead Name + Live HP Bar
             const lx = p.sx + p.sw * 0.5;
             const ly = Math.max(28, p.sy - 12);
-            const enemyPeer = isLocked && (manualTargets || state.aiPeople.length===1) ? chosen : null;
+            const enemyPeer = isLocked && (competitive() || manualTargets || state.aiPeople.length===1) ? chosen : null;
             const label = enemyPeer
-              ? `SEÇİLİ · ${enemyPeer.user} · ${Math.round(enemyPeer.hp)} HP · ${p.distM}m`
-              : `◉ İNSAN HEDEF · ${p.distM}m`;
+              ? `${competitive()?'RENK':'SEÇİLİ'} · ${enemyPeer.user} · ${Math.round(enemyPeer.hp)} HP`
+              : 'Eşleşme bekleniyor';
             ovCtx.font = 'bold 11px monospace';
             const tw = Math.max(120, ovCtx.measureText(label).width + 20);
             ovCtx.fillStyle = 'rgba(7,10,16,.82)';
@@ -2010,7 +2340,12 @@
           );
 
           if (cmbBolt) cmbBolt.position.x = -rec * 0.05;
-          if (cmbMag) cmbMag.position.z = magDrop;
+          if (cmbMag) cmbMag.position.y = magDrop;
+          if (supportHand) {
+            const phase = Math.min(1, -magDrop/.22);
+            supportHand.position.set(-.135*phase,magDrop*.75,.008*phase);
+            supportHand.rotation.z=phase*.18;
+          }
           if (cmbFlash) {
             cmbFlash.visible = state.flash > 0.08;
             cmbFlash.rotation.z = now * 0.05;

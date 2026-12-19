@@ -14,7 +14,7 @@ function client(id,team,host=false){
       appendChild:noop,prepend:noop,getContext:noop};
   }
   const $=key=>{if(!elements.has(key))elements.set(key,element());return elements.get(key)};
-  const win={addEventListener:noop,YankiNative:{vibrate:noop,sendUdp:raw=>queue.push(JSON.parse(raw))}};
+  const win={innerWidth:640,innerHeight:360,addEventListener:noop,YankiNative:{vibrate:noop,sendUdp:raw=>queue.push(JSON.parse(raw))}};
   const ctx={window:win,document:{...element(),getElementById:$,createElement:element},
     setTimeout:noop,setInterval:noop,clearTimeout:noop,clearInterval:noop,requestAnimationFrame:noop,
     location:{href:'https://appassets.androidplatform.net/assets/index.html'},URL,
@@ -26,6 +26,11 @@ function client(id,team,host=false){
       rejoinCombatNow,newHostRound,pickActiveEnemyPeer,fireWeapon,
       select(id){targetList.value=id;targetList.onchange()},
       aim(){state.camReady=true;state.aiState='ready';state.aimLock={headshot:false};lastResult=performance.now()},
+      unionGrids,
+      see(rgb){
+        state.camReady=true;state.aiState='ready';lastResult=performance.now();
+        showDetections({detections:[{rgb,boundingBox:{originX:240,originY:110,width:160,height:160}}]},640,360);
+      },
       receive:window.onYankiUdpPacket})
   `,ctx);
   Object.assign(api.state,{id,user:id,team,isHost:host});
@@ -156,3 +161,29 @@ all.push(restarted,tablet);tablet.heartbeat();drain();
 assert.equal(tablet.state.peers.has(restarted.state.id),true);
 assert.equal(restarted.state.peers.get(tablet.state.id).confirmed,true);
 console.log('PASS: identical F names, two owners, both blue, one-way link, recovered connection, restarted host');
+// Two isolated clients play competitive mode with synthetic pose results.
+all.length=0;
+const bluePlayer=client('PBLU10','blue',true), redPlayer=client('PRED10','orange');
+all.push(bluePlayer,redPlayer);drain();
+bluePlayer.ui('rankMode').onclick();drain();
+assert.equal(redPlayer.state.settings.mode,'ranked');
+for (const p of all) {
+  p.ui('shirt').value='blue';p.ui('shirt').onchange();drain();
+}
+bluePlayer.heartbeat();drain();
+assert.equal(bluePlayer.ui('btnPlayAR').disabled,true);
+redPlayer.ui('shirt').value='red';redPlayer.ui('shirt').onchange();drain();
+for (const p of all) {
+  assert.equal(p.ui('btnPlayAR').disabled,false);
+  p.rejoinCombatNow();drain();
+}
+bluePlayer.see([200,20,20]);assert.equal(bluePlayer.state.aimLock,null);
+time+=250;bluePlayer.see([220,23,15]);assert.equal(bluePlayer.pickActiveEnemyPeer().id,redPlayer.state.id);
+bluePlayer.fireWeapon(time);drain();
+assert.equal(redPlayer.state.hp,66);
+time+=220;bluePlayer.see([20,30,240]);assert.equal(bluePlayer.state.aimLock,null);
+time+=250;bluePlayer.see([20,30,240]);assert.equal(bluePlayer.state.aimLock,null);
+time+=210;bluePlayer.see([110,110,110]);assert.equal(bluePlayer.state.aimLock,null);
+assert.equal(bluePlayer.unionGrids(['1'.repeat(144),'4'.repeat(144),'bad']),'5'.repeat(144));
+assert.equal(bluePlayer.unionGrids(['bad']),'');
+console.log('PASS: duplicate shirts, two-frame consensus, team and uncertain colors, room grid union');

@@ -38,6 +38,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.ar:core:1.48.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
