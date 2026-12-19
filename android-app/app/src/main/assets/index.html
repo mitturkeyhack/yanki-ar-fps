@@ -463,6 +463,7 @@
         </div>
       </div>
 
+      <output id="perfStats" hidden class="glass mono" style="position:absolute;left:12px;top:55px;z-index:15;padding:5px;font-size:11px;pointer-events:none"></output>
       <div id="feedBox" class="mono"></div>
 
       <!-- Bottom Left HP -->
@@ -534,7 +535,7 @@
       timer: 240,
       screen: 'login',
       ads: false, adsLerp: 0,
-      firing: false, fireCd: 0, recoil: 0, flash: 0, reloadT: -1,
+      firing: false, nextShotAt: 0, recoil: 0, flash: 0, reloadT: -1,
       hitFlash: 0,
       camReady: false,
       camStream: null,
@@ -607,11 +608,21 @@
     let actx = null;
     const ensureAudio = () => { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; };
     function vib(ms) { if (nativeBridge) nativeBridge.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms); }
+    // Share noise samples across shots; each playback needs its own source.
+    const shotBuffers = new Map();
+    function shotBuffer(c, dur) {
+      if (!shotBuffers.has(dur)) {
+        const b = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+        const d = b.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 2.3);
+        shotBuffers.set(dur, b);
+      }
+      return shotBuffers.get(dur);
+    }
     function playShot(w) {
       try {
         const c = ensureAudio(), t = c.currentTime, dur = w.id === 'k12' ? 0.22 : w.id === 'sr98' ? 0.26 : 0.12;
-        const b = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 2.3);
+        const b = shotBuffer(c, dur);
         const s = c.createBufferSource(); s.buffer = b;
         const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = w.id === 'k12' ? 480 : w.id === 'vx45' ? 1400 : 880;
         const g = c.createGain(); g.gain.setValueAtTime(0.36, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -791,9 +802,6 @@
             }
             updateRulesSummaryUI();
             updateEliminatedBannerUI();
-            if (aiDetector && aiDetector.setOptions) {
-              aiDetector.setOptions({ scoreThreshold: Number(state.settings.aiSens) || 0.34 }).catch(() => {});
-            }
           }
         } else if (m.kind === 'HIT') {
           const targetedMe = (m.targetId && m.targetId === state.id) || (!m.targetId && m.targetTeam === state.team);
@@ -903,12 +911,21 @@
     }
 
     // -- Armory 3D Showcase Scene --
+    // Keep the transparent 3D layer near 1.5 MP even on high-DPI tablets.
+    function fitRenderer(renderer, w, h) {
+      if (!w || !h) return false;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1500000 / (w*h)));
+      const canvas = renderer.domElement;
+      if (canvas.width === Math.floor(w*ratio) && canvas.height === Math.floor(h*ratio)
+          && renderer.getPixelRatio() === ratio) return false;
+      renderer.setDrawingBufferSize(w, h, ratio);
+      return true;
+    }
     let armRen, armScene, armCam, armPivot, armYaw = -0.35, armDrag = false, armLx = 0;
     function initArmory3D() {
       if (armRen) return;
       const canvas = $('armoryCanvas');
       armRen = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      armRen.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       armRen.toneMapping = THREE.ACESFilmicToneMapping;
       armRen.toneMappingExposure = 1.32;
       armScene = new THREE.Scene();
@@ -947,7 +964,6 @@
       if (cmbRen) return;
       const canvas = $('combatCanvas');
       cmbRen = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      cmbRen.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       cmbRen.toneMapping = THREE.ACESFilmicToneMapping;
       cmbRen.toneMappingExposure = 1.28;
       cmbScene = new THREE.Scene();
@@ -1002,147 +1018,254 @@
     const video = $('camVideo');
     const arOverlay = $('arOverlayCanvas');
     const ovCtx = arOverlay.getContext('2d');
-    let aiDetector = null;
-    let lastVideoTime = -1;
-
-    async function initHumanAI() {
-      if (state.aiState === 'loading' || state.aiState === 'ready') return;
+    let aiDetector = null, detectorWorker = null;
+    let lastVideoTime = -1, lastAnalysis = -Infinity, lastResult = -Infinity;
+    let streamVersion = 0, trackingVersion = 0, busy = false, appliedThreshold;
+    const threshold = () => Number(state.settings.aiSens) || 0.34;
+    const wasmRoot = new URL('./vendor/mediapipe/wasm', location.href).href;
+    function detectorOptions(delegate) {
+      return {
+        baseOptions: {modelAssetPath: new URL('./vendor/mediapipe/efficientdet_lite0.tflite', location.href).href, delegate},
+        runningMode: 'VIDEO', scoreThreshold: threshold(), maxResults: 5, categoryAllowlist: ['person']
+      };
+    }
+    function clearDetection() {
+      state.aiPeople = [];
+      state.aimLock = null;
+      $('crosshair').className = '';
+      $('lockTag').style.display = 'none';
+    }
+    function resetTracking() {
+      trackingVersion++;
+      lastVideoTime = -1;
+      clearDetection();
+    }
+    function detectorReady() {
+      state.aiState = 'ready';
+      if (!state.camReady) return;
+      $('arStatusPill').textContent = 'AI İNSAN TESPİTİ · CANLI';
+      $('arStatusPill').style.color = '#4ade80';
+    }
+    // Some WebViews cannot load a worker from the local asset origin.
+    async function useLocalDetector(reason) {
+      console.warn('Worker unavailable, reducing detection rate:', reason);
+      detectorWorker?.terminate();
+      detectorWorker = null;
+      state.aiState = 'loading';
+      resetTracking();
+      try {
+        const mp = await import('./vendor/mediapipe/vision_bundle.js');
+        const files = await mp.FilesetResolver.forVisionTasks(wasmRoot);
+        const options = detectorOptions('GPU');
+        try {
+          aiDetector = await mp.ObjectDetector.createFromOptions(files, options);
+        } catch {
+          options.baseOptions.delegate = 'CPU';
+          aiDetector = await mp.ObjectDetector.createFromOptions(files, options);
+        }
+        appliedThreshold = options.scoreThreshold;
+        detectorReady();
+      } catch (err) {
+        console.warn('MediaPipe init failed:', err);
+        state.aiState = 'fallback';
+        if (!state.camReady) return;
+        $('arStatusPill').textContent = 'ALGILAMA YOK · ANTRENMAN';
+        $('arStatusPill').style.color = '#fb923c';
+      }
+    }
+    function initHumanAI() {
+      if (state.aiState === 'ready') return detectorReady();
+      if (state.aiState === 'loading') return;
       state.aiState = 'loading';
       $('arStatusPill').textContent = 'AI İNSAN YÜKLENİYOR...';
       $('arStatusPill').style.color = '#fbbf24';
       try {
-        const mp = await import('./vendor/mediapipe/vision_bundle.js');
-        const wasmRoot = new URL('./vendor/mediapipe/wasm', location.href).href;
-        const modelPath = new URL('./vendor/mediapipe/efficientdet_lite0.tflite', location.href).href;
-        const vision = await mp.FilesetResolver.forVisionTasks(wasmRoot);
-        const makeOpts = (delegate) => ({
-          baseOptions: { modelAssetPath: modelPath, delegate },
-          runningMode: 'VIDEO',
-          scoreThreshold: Number(state.settings.aiSens) || 0.34,
-          maxResults: 5,
-          categoryAllowlist: ['person'],
-        });
-        try {
-          aiDetector = await mp.ObjectDetector.createFromOptions(vision, makeOpts('GPU'));
-        } catch {
-          aiDetector = await mp.ObjectDetector.createFromOptions(vision, makeOpts('CPU'));
+        if (!window.createImageBitmap || !window.OffscreenCanvas) throw Error('No bitmap support');
+        detectorWorker = new Worker('./detector-worker.js');
+        const worker = detectorWorker;
+        const timer = setTimeout(() => fail('init timeout'), 12000);
+        function fail(reason) {
+          clearTimeout(timer);
+          if (worker === detectorWorker) useLocalDetector(reason);
         }
-        state.aiState = 'ready';
-        $('arStatusPill').textContent = 'AI İNSAN TESPİTİ · CANLI';
-        $('arStatusPill').style.color = '#4ade80';
-      } catch (err) {
-        console.warn('MediaPipe init failed:', err);
-        state.aiState = 'fallback';
-        $('arStatusPill').textContent = 'KAMERA · MANUEL NİŞAN';
-        $('arStatusPill').style.color = '#fb923c';
-      }
+        worker.onerror = e => fail(e.message);
+        worker.onmessage = ({data}) => {
+          if (data.error || !data.ready) return fail(data.error);
+          if (worker !== detectorWorker) return;
+          clearTimeout(timer);
+          detectorReady();
+        };
+        worker.postMessage({wasmRoot, options: detectorOptions('CPU')});
+      } catch (e) { useLocalDetector(e); }
     }
 
     async function startRearCamera() {
       if (state.camReady && state.camStream) {
-        if (!aiDetector && state.aiState === 'idle') initHumanAI();
+        initHumanAI();
         return;
       }
+      const version = ++streamVersion;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false
         });
+        if (version !== streamVersion) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
         state.camStream = stream;
         video.srcObject = stream;
         await video.play();
+        if (version !== streamVersion) return;
         state.camReady = true;
         initHumanAI();
       } catch {
-        state.camReady = false;
+        if (version !== streamVersion) return;
+        stopRearCamera();
         $('arStatusPill').textContent = 'SİMÜLASYON MODU';
         $('arStatusPill').style.color = '#fbbf24';
       }
     }
 
     function stopRearCamera() {
+      streamVersion++;
       if (state.camStream) {
         state.camStream.getTracks().forEach(t => t.stop());
         state.camStream = null;
       }
       video.srcObject = null;
       state.camReady = false;
-      state.aiPeople = [];
-      state.aimLock = null;
+      resetTracking();
     }
 
-    function runHumanDetectionFrame() {
-      if (state.screen !== 'combat' || !state.camReady || !aiDetector || video.readyState < 2) return;
-      if (video.currentTime === lastVideoTime) return;
-      lastVideoTime = video.currentTime;
+    function detectInWorker(worker, frame, time) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('frame timeout')), 2500);
+        worker.onerror = e => { clearTimeout(timer); reject(Error(e.message)); };
+        worker.onmessage = ({data}) => {
+          clearTimeout(timer);
+          if (data.error) reject(Error(data.error));
+          else resolve(data);
+        };
+        try {
+          worker.postMessage({frame, time, threshold: threshold()}, [frame]);
+        } catch (e) {
+          clearTimeout(timer);
+          frame.close();
+          reject(e);
+        }
+      });
+    }
 
-      const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+    async function runHumanDetectionFrame() {
+      const time = performance.now();
+      if (document.hidden || busy || state.screen !== 'combat' || !state.camReady ||
+          state.aiState !== 'ready' || video.readyState < 2 || video.currentTime === lastVideoTime ||
+          time - lastAnalysis < (detectorWorker ? 165 : 300)) return;
+      const version = trackingVersion;
+      let vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return;
+      lastVideoTime = video.currentTime;
+      lastAnalysis = time;
+      busy = true;
+      try {
+        let result;
+        if (detectorWorker) {
+          const scale = Math.min(1, 640 / Math.max(vw, vh));
+          const frame = await createImageBitmap(video, {
+            resizeWidth: Math.round(vw*scale), resizeHeight: Math.round(vh*scale)
+          });
+          if (version !== trackingVersion) { frame.close(); return; }
+          vw = frame.width; vh = frame.height;
+          result = await detectInWorker(detectorWorker, frame, time);
+        } else {
+          const value = threshold();
+          if (value !== appliedThreshold) {
+            await aiDetector.setOptions({scoreThreshold: value});
+            appliedThreshold = value;
+          }
+          if (version !== trackingVersion) return;
+          result = aiDetector.detectForVideo(video, time);
+        }
+        if (version !== trackingVersion) return;
+        analysisMs = Math.round(performance.now() - time);
+        if (analysisMs > 400) return;
+        lastResult = time;
+        showDetections(result, vw, vh);
+      } catch (e) {
+        clearDetection();
+        if (detectorWorker) await useLocalDetector(e);
+        else console.warn('Detection failed', e);
+      } finally {
+        busy = false;
+      }
+    }
+
+    function showDetections(res, vw, vh) {
       const ow = window.innerWidth, oh = window.innerHeight;
       // Exact object-fit: cover mapping from native camera pixels to screen pixels!
       const scale = Math.max(ow / vw, oh / vh);
       const offX = (ow - vw * scale) * 0.5;
       const offY = (oh - vh * scale) * 0.5;
 
-      try {
-        const res = aiDetector.detectForVideo(video, performance.now());
-        const dets = (res && res.detections) ? res.detections : [];
-        const people = [];
-        for (const d of dets) {
-          const bb = d.boundingBox;
-          if (!bb) continue;
-          const sx = bb.originX * scale + offX;
-          const sy = bb.originY * scale + offY;
-          const sw = bb.width * scale;
-          const sh = bb.height * scale;
-          if (sw < 26 || sh < 44) continue;
-          const score = d.categories && d.categories[0] ? d.categories[0].score : 0.5;
-          // Estimate rough distance assuming ~1.7m standing human height
-          const distM = Math.max(1, Math.min(25, Math.round((oh * 0.85) / Math.max(40, sh) * 1.9)));
-          const headW = sw * 0.54;
-          const headH = sh * 0.24;
-          const headX = sx + (sw - headW) * 0.5;
-          const headY = sy;
-          people.push({ sx, sy, sw, sh, headX, headY, headW, headH, score, distM });
-        }
-        state.aiPeople = people;
+      const dets = (res && res.detections) ? res.detections : [];
+      const people = [];
+      for (const d of dets) {
+        const bb = d.boundingBox;
+        if (!bb) continue;
+        const sx = bb.originX * scale + offX;
+        const sy = bb.originY * scale + offY;
+        const sw = bb.width * scale;
+        const sh = bb.height * scale;
+        if (sw < 26 || sh < 44) continue;
+        const score = d.categories && d.categories[0] ? d.categories[0].score : 0.5;
+        // Estimate rough distance assuming ~1.7m standing human height
+        const distM = Math.max(1, Math.min(25, Math.round((oh * 0.85) / Math.max(40, sh) * 1.9)));
+        const headW = sw * 0.54;
+        const headH = sh * 0.24;
+        const headX = sx + (sw - headW) * 0.5;
+        const headY = sy;
+        people.push({ sx, sy, sw, sh, headX, headY, headW, headH, score, distM });
+      }
+      state.aiPeople = people;
 
-        // Check center crosshair lock on any detected real person
-        const cx = ow * 0.5, cy = oh * 0.5;
-        let locked = null;
-        for (const p of people) {
-          const pad = 12;
-          if (cx >= p.headX - pad && cx <= p.headX + p.headW + pad && cy >= p.headY - pad && cy <= p.headY + p.headH + pad) {
-            locked = { person: p, headshot: true };
-            break;
-          }
-          if (cx >= p.sx - pad && cx <= p.sx + p.sw + pad && cy >= p.sy - pad && cy <= p.sy + p.sh + pad) {
-            locked = { person: p, headshot: false };
-            break;
-          }
+      // Check center crosshair lock on any detected real person
+      const cx = ow * 0.5, cy = oh * 0.5;
+      let locked = null;
+      for (const p of people) {
+        const pad = 12;
+        if (cx >= p.headX - pad && cx <= p.headX + p.headW + pad && cy >= p.headY - pad && cy <= p.headY + p.headH + pad) {
+          locked = { person: p, headshot: true };
+          break;
         }
-        state.aimLock = locked;
+        if (cx >= p.sx - pad && cx <= p.sx + p.sw + pad && cy >= p.sy - pad && cy <= p.sy + p.sh + pad) {
+          locked = { person: p, headshot: false };
+          break;
+        }
+      }
+      state.aimLock = locked;
 
-        const ch = $('crosshair'), lt = $('lockTag');
-        if (locked) {
-          ch.className = locked.headshot ? 'headlock' : 'locked';
-          lt.style.display = 'block';
-          lt.style.background = locked.headshot ? 'rgba(251,191,36,.92)' : 'rgba(239,68,68,.90)';
-          lt.style.color = locked.headshot ? '#140c02' : '#fff';
-          lt.textContent = locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN HEDEF · ${locked.person.distM}m`;
-        } else {
-          ch.className = '';
-          lt.style.display = 'none';
-        }
+      const ch = $('crosshair'), lt = $('lockTag');
+      if (locked) {
+        ch.className = locked.headshot ? 'headlock' : 'locked';
+        lt.style.display = 'block';
+        lt.style.background = locked.headshot ? 'rgba(251,191,36,.92)' : 'rgba(239,68,68,.90)';
+        lt.style.color = locked.headshot ? '#140c02' : '#fff';
+        lt.textContent = locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN HEDEF · ${locked.person.distM}m`;
+      } else {
+        ch.className = '';
+        lt.style.display = 'none';
+      }
 
-        if (state.aiState === 'ready') {
-          $('arStatusPill').textContent = people.length > 0
-            ? `AI İNSAN · ${people.length} HEDEF`
-            : 'AI İNSAN TESPİTİ · CANLI';
-        }
-      } catch {}
+      if (state.aiState === 'ready') {
+        $('arStatusPill').textContent = people.length > 0
+          ? `AI İNSAN · ${people.length} HEDEF`
+          : 'AI İNSAN TESPİTİ · CANLI';
+      }
     }
 
-    setInterval(runHumanDetectionFrame, 90);
+    setInterval(runHumanDetectionFrame, 50);
 
     // =========================================================================
     // 6. COMBAT DAMAGE / VISCERAL RED VIGNETTE / ELIMINATION EXIT & REJOIN
@@ -1194,6 +1317,7 @@
       sendMyState();
 
       if (state.hp <= 0) {
+        endFire();
         state.alive = false;
         sendUdp({
           kind: 'ELIMINATED',
@@ -1229,7 +1353,6 @@
             if (state.screen === 'combat' && state.eliminated) {
               $('downedOverlay').style.display = 'none';
               $('bloodVignette').style.opacity = '0';
-              stopRearCamera();
               gotoScreen('lobby');
               updateEliminatedBannerUI();
               sendMyState();
@@ -1268,11 +1391,15 @@
       return enemies.find(p => p.alive) || null;
     }
 
-    function fireWeapon() {
+    function fireWeapon(now, continuing = false) {
+      if (state.screen !== 'combat' || document.hidden || now < state.nextShotAt) return;
       if (!state.alive || state.hp <= 0 || state.reloadT >= 0) return;
       if (state.mag <= 0) { startReload(); return; }
       state.mag--;
-      state.fireCd = 60 / state.wep.rpm;
+      // Keep fractional frame time, but never replay missed shots after a stall.
+      const period = 60000 / state.wep.rpm;
+      const due = state.nextShotAt + period;
+      state.nextShotAt = continuing && due > now ? due : now + period;
       state.recoil = Math.min(1.5, state.recoil + 0.9);
       state.flash = 1.0;
       playShot(state.wep);
@@ -1282,7 +1409,7 @@
 
       if (state.camReady && state.aiState === 'ready') {
         // REAL ON-DEVICE AI HUMAN TARGETING!
-        if (state.aimLock) {
+        if (state.aimLock && now - lastResult <= 400) {
           const hs = state.aimLock.headshot;
           const dmg = Math.max(1, Math.round(state.wep.dmg * state.settings.dmgMult * (hs ? state.settings.hsMult : 1.0)));
           showHitMarker(hs);
@@ -1302,15 +1429,6 @@
           } else {
             pushFeed(`${state.user} [${state.wep.name}] ▸ İNSAN HEDEF -${dmg} HP${hs ? ' (KAFA!)' : ''}`, hs ? 'red' : 'orange');
           }
-        }
-      } else if (state.camReady && state.aiState === 'fallback') {
-        // Fallback manual fire if old device lacks WASM
-        const targetPeer = pickActiveEnemyPeer();
-        if (targetPeer) {
-          const dmg = Math.max(1, Math.round(state.wep.dmg * state.settings.dmgMult));
-          showHitMarker(false);
-          sendUdp({ kind: 'HIT', targetId: targetPeer.id, targetTeam: enemyTeam, dmg, attacker: state.user, wep: state.wep.name, headshot: false });
-          pushFeed(`${state.user} [${state.wep.name}] ▸ ${targetPeer.user} -${dmg} HP`, 'orange');
         }
       } else if (!state.camReady) {
         // Simulation courtyard fallback (e.g. desktop test without camera)
@@ -1337,9 +1455,11 @@
       clearTimeout(hm._t); hm._t = setTimeout(() => hm.style.display = 'none', 190);
     }
 
+    let reloadStarted = 0;
     function startReload() {
       if (state.reloadT >= 0 || state.mag >= state.wep.mag) return;
       state.reloadT = 0;
+      reloadStarted = performance.now();
       pushFeed(`${state.wep.name} şarjör değiştiriliyor...`, 'sky');
     }
 
@@ -1348,7 +1468,8 @@
     // =========================================================================
     function gotoScreen(name) {
       if (state.screen === 'combat' && name !== 'combat') {
-        state.firing = false;
+        endFire();
+        stopRearCamera();
         state.ads = false;
       }
       state.screen = name;
@@ -1463,9 +1584,6 @@
       state.settings.hsMult = Number($('cfgHsMult').value) || 2.0;
       state.settings.aiSens = Number($('cfgAiSens').value) || 0.34;
       if (!state.eliminated) state.hp = state.settings.maxHp;
-      if (aiDetector && aiDetector.setOptions) {
-        aiDetector.setOptions({ scoreThreshold: state.settings.aiSens }).catch(() => {});
-      }
       updateRulesSummaryUI();
       updateEliminatedBannerUI();
       broadcastHostSettings();
@@ -1488,7 +1606,7 @@
     $('btnBannerRejoin').onclick = rejoinCombatNow;
     $('btnArmBack').onclick = () => gotoScreen('lobby');
     $('btnEquipAndFight').onclick = rejoinCombatNow;
-    $('btnCombatMenu').onclick = () => { stopRearCamera(); gotoScreen('lobby'); };
+    $('btnCombatMenu').onclick = () => gotoScreen('lobby');
     $('btnCombatArmory').onclick = () => gotoScreen('armory');
     $('btnHitSelfTest').onclick = () => applyRedDamage(Math.round(35 * state.settings.dmgMult), 'Test Rakibi', 'AR-7', false);
 
@@ -1524,11 +1642,26 @@
 
     // Combat Controls
     const btnFire = $('btnFire');
-    btnFire.addEventListener('pointerdown', e => { e.preventDefault(); state.firing = true; if (state.fireCd <= 0) fireWeapon(); });
-    const endFire = () => state.firing = false;
-    btnFire.addEventListener('pointerup', endFire);
-    btnFire.addEventListener('pointercancel', endFire);
-    btnFire.addEventListener('pointerleave', endFire);
+    let firePointer = null;
+    function endFire(e) {
+      if (e?.pointerId != null && e.pointerId !== firePointer) return;
+      firePointer = null;
+      state.firing = false;
+    }
+    btnFire.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (firePointer !== null || state.screen !== 'combat' || !state.alive) return;
+      firePointer = e.pointerId;
+      state.firing = true;
+      fireWeapon(performance.now());
+    });
+    for (const event of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'])
+      btnFire.addEventListener(event, endFire);
+    window.addEventListener('blur', endFire);
+    window.addEventListener('resize', resetTracking);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { endFire(); resetTracking(); statsStart = 0; }
+    });
     $('btnAds').onclick = () => { state.ads = !state.ads; $('crosshair').style.opacity = state.ads ? '0.35' : '1'; $('btnAds').classList.toggle('btn-gold', state.ads); };
     $('btnReload').onclick = startReload;
 
@@ -1555,23 +1688,51 @@
       ctx.stroke();
     }
 
+    // Tap the camera status to measure actual frame pacing on the device.
+    const stats = $('perfStats');
+    let statsStart = 0, frames = 0, longestFrame = 0, analysisMs = 0;
+    stats.hidden = true;
+    $('arStatusPill').onclick = () => {
+      stats.hidden = !stats.hidden;
+      statsStart = 0;
+      stats.textContent = 'Ölçülüyor…';
+    };
+    function samplePerformance(now) {
+      if (!statsStart) {
+        statsStart = now;
+        frames = longestFrame = 0;
+        return;
+      }
+      frames++;
+      longestFrame = Math.max(longestFrame, now - lastT);
+      if (now - statsStart < 1000) return;
+      const fps = Math.round(frames * 1000 / (now - statsStart));
+      const mode = detectorWorker ? 'Arka plan' : 'Yerel';
+      const ai = state.camReady && state.aiState === 'ready' ? mode + ' ' + analysisMs + ' ms' : '—';
+      stats.textContent = fps + ' FPS · En uzun kare ' + Math.round(longestFrame) + ' ms · AI ' + ai;
+      statsStart = now;
+      frames = longestFrame = 0;
+    }
     let lastT = performance.now();
     function loop(now) {
+      if (!stats.hidden && state.screen === 'combat' && !document.hidden) samplePerformance(now);
+      else statsStart = 0;
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
 
       if (state.screen === 'armory' && armRen) {
         const w = window.innerWidth, h = window.innerHeight;
-        armRen.setSize(w, h, false);
-        armCam.aspect = w / h; armCam.updateProjectionMatrix();
+        if (fitRenderer(armRen, w, h)) {
+          armCam.aspect = w / h; armCam.updateProjectionMatrix();
+        }
         if (!armDrag) armYaw += dt * 0.45;
         armPivot.rotation.y = armYaw;
         armRen.render(armScene, armCam);
       }
 
       if (state.screen === 'combat') {
-        if (state.fireCd > 0) state.fireCd -= dt;
-        if (state.firing && state.wep.auto && state.fireCd <= 0) fireWeapon();
+        if (state.aiPeople.length && performance.now() - lastResult > 400) clearDetection();
+        if (state.firing && state.wep.auto) fireWeapon(performance.now(), true);
         state.recoil = Math.max(0, state.recoil - dt * 7.2);
         state.flash = Math.max(0, state.flash - dt * 24);
         state.adsLerp += ((state.ads ? 1 : 0) - state.adsLerp) * (1 - Math.exp(-dt * 12));
@@ -1585,7 +1746,7 @@
         // Reload timeline
         let magDrop = 0, relRoll = 0;
         if (state.reloadT >= 0) {
-          state.reloadT += dt;
+          state.reloadT = Math.max(0, (performance.now() - reloadStarted) / 1000);
           const p = state.reloadT / 1.35;
           if (p < 0.45) { magDrop = -(p / 0.45) * 0.22; relRoll = 0.25 * (p / 0.45); }
           else if (p < 1.0) { magDrop = -(1 - (p - 0.45) / 0.55) * 0.22; relRoll = 0.25 * (1 - (p - 0.45) / 0.55); }
@@ -1600,7 +1761,9 @@
         }
 
         // Draw AI Real Human Target Overlay
-        const ow = arOverlay.width = window.innerWidth, oh = arOverlay.height = window.innerHeight;
+        const ow = window.innerWidth, oh = window.innerHeight;
+        if (arOverlay.width !== ow) arOverlay.width = ow;
+        if (arOverlay.height !== oh) arOverlay.height = oh;
         ovCtx.clearRect(0, 0, ow, oh);
 
         if (!state.camReady) {
@@ -1660,10 +1823,13 @@
 
         // Render 3D First-Person Real GLB Weapon + Gloves
         if (cmbRen && cmbRig) {
-          cmbRen.setSize(ow, oh, false);
-          cmbCam.aspect = ow / oh;
-          cmbCam.fov = 46 - state.adsLerp * 10;
-          cmbCam.updateProjectionMatrix();
+          const resized = fitRenderer(cmbRen, ow, oh);
+          const fov = 46 - state.adsLerp * 10;
+          if (resized || Math.abs(cmbCam.fov - fov) > 0.001) {
+            cmbCam.aspect = ow / oh;
+            cmbCam.fov = fov;
+            cmbCam.updateProjectionMatrix();
+          }
 
           const rec = state.recoil * state.recoil;
           const breathY = Math.sin(now * 0.0025) * 0.004 * (1 - state.adsLerp * 0.72);
