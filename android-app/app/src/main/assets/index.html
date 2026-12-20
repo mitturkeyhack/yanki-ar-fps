@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI Sync 2.1</title>
+  <title>YANKI Sync 2.2</title>
   <style>
     :root {
       --bg: #070a10;
@@ -190,7 +190,7 @@
     .modebar{display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px}
     .mode{border:1px solid #fff4;background:#101726ef;color:#dae0eb;font-size:12px;padding:7px 18px;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
     .mode:disabled{opacity:.75}
-    #shirt,#quality{height:30px;font-size:12px;background:#121b28;color:white;border:1px solid #ffffff40;border-radius:5px;padding:0 7px}
+    #shirt,#pants,#quality{height:30px;font-size:12px;background:#121b28;color:white;border:1px solid #ffffff40;border-radius:5px;padding:0 7px}
     #rulesBar{display:none}
     #scrLobby #directPeersBar{margin-top:4px;padding:2px 8px}
     #btnPlayAR{max-width:48%;font-size:13px!important}
@@ -284,7 +284,7 @@
             </svg>
           </div>
           <div>
-            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.1</span></div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.2</span></div>
             <div class="mono" style="font-size:10px;color:#94a3b8;">TAKIM ÇATIŞMASI　 /　 1v1 – 4v4</div>
           </div>
         </div>
@@ -361,7 +361,8 @@
       <div class="modebar">
         <button id="freeMode" class="mode on">SERBEST</button>
         <button id="rankMode" class="mode">REKABETÇİ</button>
-        <select id="shirt" aria-label="Üst rengi" hidden></select>
+        <select id="shirt" aria-label="Üst rengi"></select>
+        <select id="pants" aria-label="Alt kıyafet rengi" hidden></select>
         <select id="quality" aria-label="Cihaz performansı">
           <option value="eco">Ekonomik</option><option value="balanced" selected>Dengeli</option><option value="high">Yüksek</option>
         </select>
@@ -584,7 +585,6 @@
 
       <div style="position:absolute;left:12px;top:85px;z-index:16;display:grid;gap:4px">
         <span id="netStatus" class="glass mono" style="font-size:10px;padding:4px 8px;color:white"></span>
-        <select hidden id="targetList" aria-label="Rakibi elle seç" style="max-width:185px;background:#151b26;color:white;padding:8px;border-radius:8px"></select>
       </div>
       <output id="perfStats" hidden class="glass mono" style="position:absolute;left:12px;top:55px;z-index:15;padding:5px;font-size:11px;pointer-events:none"></output>
       <div id="feedBox" class="mono"></div>
@@ -769,6 +769,7 @@
     // 3. HOST GAME SETTINGS & LIVE WI-FI DIRECT / LAN MULTIPLAYER SYNC
     // =========================================================================
     function sendUdp(obj) {
+      obj.protocol = 3;
       obj.room = state.room;
       obj.from = state.id;
       if (nativeBridge && nativeBridge.sendUdp) nativeBridge.sendUdp(JSON.stringify(obj));
@@ -854,16 +855,9 @@
     const cleanName = name => String(name || 'Oyuncu').replace(/[<>&]/g,'').slice(0,14);
     const online = () => state.isHost || (!!hostId && received>0 && performance.now() - lastSync < 4000);
     let hostId = '', session = '', round = 0, revision = 0, received = 0, lastSync = 0;
-    let activeSelection = 0, serial = 0, life = 0, deadline = 0, selected = '', optionsKey = '', joining = false;
+    let serial = 0, life = 0, deadline = 0, joining = false;
     let blue = 0, orange = 0, ended = false, previousRoom = '';
     const roster = new Map(), ammo = new Map(), snapshots = new Map();
-    const targetList = $('targetList');
-    targetList.onchange = () => {
-      selected = targetList.value;
-      activeSelection = state.peers.get(selected)?.life || 0;
-      endFire();
-      resetTracking();
-    };
     let hostConflictUntil = 0, otherGuestUntil = 0;
     function showRoomStatus() {
       const now = performance.now();
@@ -898,11 +892,12 @@
       localStorage.setItem('yanki_quality',quality);
     };
     const palette={red:'Kırmızı',orange:'Turuncu',yellow:'Sarı',green:'Yeşil',cyan:'Turkuaz',blue:'Mavi',purple:'Mor',pink:'Pembe',black:'Siyah',white:'Beyaz'};
-    let shirt='', priorPose=null, consecutive=0;
+    let shirt='',pants='', rosterKey='', priorPose=null, consecutive=0;
     const competitive=()=>state.settings.mode==='ranked';
     const validShirt=k=>typeof k==='string' && Object.prototype.hasOwnProperty.call(palette,k);
     $('shirt').innerHTML='<option value="">Üst rengim…</option>'+Object.entries(palette)
       .map(([k,name])=>'<option value="'+k+'">'+name+'</option>').join('');
+    $('pants').innerHTML=$('shirt').innerHTML.replace('Üst rengim','Alt rengim');
     function colorOf(rgb) {
       if (!Array.isArray(rgb) || rgb.length!==3) return '';
       const [r,g,b]=rgb, hi=Math.max(...rgb), lo=Math.min(...rgb), diff=hi-lo;
@@ -916,20 +911,28 @@
         [201,253,'blue'],[263,300,'purple'],[311,339,'pink']];
       return swatches.find(([a,b])=>hue>=a && hue<=b)?.[2] || '';
     }
-    function colorProblem(colors) {
-      if (colors.some(x=>!validShirt(x))) return 'Herkes üzerindeki düz rengi seçsin.';
-      if (new Set(colors).size!==colors.length) return 'Aynı renk var. Farklı üstler giyin veya Serbest seçin.';
+    function consensus(samples,n) {
+      if (!Array.isArray(samples) || samples.length!==n) return '';
+      const votes=samples.map(colorOf).filter(Boolean);
+      if (votes.length<(n===4?3:2) || new Set(votes).size!==1) return '';
+      return votes[0];
+    }
+    function colorProblem(players) {
+      if (players.some(p=>!validShirt(p.shirt))) return 'Herkes farklı, düz renkli bir üst seçsin.';
+      if (new Set(players.map(p=>p.shirt)).size!==players.length) return 'Aynı üst rengi var. Her oyuncu farklı renk giymeli.';
+      if (competitive() && players.some(p=>!validShirt(p.pants))) return 'Alt kıyafet rengini de seçin.';
       return '';
     }
     function rosterIssue() {
-      if (!competitive()) return '';
-      if (!state.peers.size || ![...state.peers.values()].some(p=>p.team!==state.team)) return 'İki takımda da oyuncu gerekli.';
-      return colorProblem([shirt,...[...state.peers.values()].map(p=>p.shirt)]);
+      if (!state.peers.size && !competitive()) return '';
+      if (![...state.peers.values()].some(p=>p.team!==state.team)) return 'İki takımda da oyuncu gerekli.';
+      return colorProblem([{shirt,pants},...state.peers.values()]);
     }
-    function matchedPeer(color) {
-      if (!competitive() || !online() || ended || !validShirt(color) || rosterIssue()) return null;
+    function matchedPeer(color,lower) {
+      if (!online() || ended || !validShirt(color) || rosterIssue()) return null;
       const p=[...state.peers.values()].find(p=>p.shirt===color);
-      return p && p.alive && p.inCombat && p.team!==state.team ? p : null;
+      return p && p.alive && p.inCombat && p.team!==state.team &&
+        (!competitive() || p.pants===lower) ? p : null;
     }
     function modeUI() {
       const fixed=state.screen==='combat' || (state.isHost && !!deadline && !ended);
@@ -937,9 +940,10 @@
         $(id).disabled=!state.isHost || fixed;
         $(id).classList.toggle('on',state.settings.mode===mode);
       }
-      $('shirt').hidden=!competitive();
+      $('pants').hidden=!competitive();
+      if ($('pants').value!==pants) $('pants').value=pants;
       if ($('shirt').value!==shirt) $('shirt').value=shirt;
-      $('modeNote').textContent=rosterIssue() || (competitive()?'Gövde rengiyle eşleşir · Emin değilse puan vermez.':'');
+      $('modeNote').textContent=rosterIssue() || (competitive()?'Üst ve alt renk birlikte doğrulanır.':'Her oyuncu kendi üst rengini seçsin.');
     }
     function setMode(mode) {
       if (!state.isHost || (deadline && !ended) || state.screen!=='lobby') return;
@@ -949,7 +953,9 @@
     }
     $('freeMode').onclick=()=>setMode('free');
     $('rankMode').onclick=()=>setMode('ranked');
-    $('shirt').onchange=()=>{
+    $('pants').onchange=$('shirt').onchange=()=>{
+      pants=$('pants').value;
+      resetTracking();
       shirt=$('shirt').value;
       modeUI();
       sendMyState();
@@ -1026,7 +1032,7 @@
     $('closeResult').onclick=()=>$('roundResult').classList.add('hidden');
 
     function player(id, user, team, weapon) {
-      return {id,shirt:'',grid:'',kills:0,deaths:0, user:cleanName(user), team, weapon, hp:state.settings.maxHp, life:1,
+      return {id,shirt:'',pants:'',grid:'',kills:0,deaths:0, user:cleanName(user), team, weapon, hp:state.settings.maxHp, life:1,
         active:false, ack:id===state.id?performance.now():-Infinity, last:performance.now(), seen:0, lastShot:0, unlock:0, auto:false};
     }
     function revive(p) {
@@ -1044,8 +1050,7 @@
       state.nextShotAt = 0;
       endFire();
       resetTracking();
-      selected = '';
-      targetList.value = '';
+
       $('downedOverlay').style.display = 'none';
       $('bloodVignette').style.opacity = '0';
     }
@@ -1054,11 +1059,11 @@
       if (previousRoom === key && (state.isHost || online())) return;
       previousRoom = key;
       draftGrid=myGrid=sharedGrid='';
-      shirt='';
+      shirt=pants=rosterKey='';
       $('roundResult').classList.add('hidden');
       hostConflictUntil = otherGuestUntil = 0;
       selfConfirmed = state.isHost;
-      manualTargets=false;
+
       roster.clear();
       snapshots.clear();
       state.peers.clear();
@@ -1095,7 +1100,7 @@
       for (const p of roster.values()) {
         if (p.id !== state.id && now - p.last > 7000) continue;
         rows.push([p.id,p.user,p.team,p.weapon,p.hp,p.life,p.active,
-          p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto,p.id===state.id || now-p.ack<4000,p.shirt,p.kills,p.deaths]);
+          p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto,p.id===state.id || now-p.ack<4000,p.shirt,p.kills,p.deaths,p.pants]);
       }
       const plan=hit ? undefined : unionGrids(rows.map(r=>roster.get(r[0]).grid));
       const packet = {plan,kind:'SYNC2',session,round,rev:++revision,rows,blue,orange,hit,
@@ -1116,7 +1121,7 @@
     }
     function sendMyState() {
       if (state.screen === 'login') return;
-      request('PRESENCE2',{grid:myGrid,shirt:competitive()?shirt:'',user:state.user,team:state.team,weapon:state.wep.id,
+      request('PRESENCE2',{grid:myGrid,shirt,pants,user:state.user,team:state.team,weapon:state.wep.id,
         active:state.screen === 'combat', rejoin:joining});
     }
     function handleRequest(m) {
@@ -1139,7 +1144,9 @@
             now-snapshots.get(m.base)<2500) p.ack=now;
         const color=validShirt(m.shirt)?m.shirt:'';
         const grid=validGrid(m.grid)?m.grid:'';
-        const profileChanged=p.shirt!==color || p.grid!==grid;
+        const bottom=validShirt(m.pants)?m.pants:'';
+        const profileChanged=p.shirt!==color || p.pants!==bottom || p.grid!==grid;
+        p.pants=bottom;
         p.shirt=color;
         p.grid=grid;
         const changed = profileChanged || (firstAck && now===p.ack) || !p.seen || p.active!==m.active || p.weapon!==m.weapon || now-p.last>4000;
@@ -1157,7 +1164,7 @@
         if (changed || rejoin || !m.session || p.id===state.id) publish();
         return;
       }
-      if (m.kind!=='SHOT2' || m.hostId!==state.id || m.session!==session ||
+      if (m.kind!=='SHOT3' || m.hostId!==state.id || m.session!==session ||
           m.round!==round || !deadline || expireRound() || !p || !p.active || !p.hp ||
           p.life!==m.life || m.num<=p.lastShot || now-p.last>4000 || m.weapon!==p.weapon) return;
       // Reuse the host clock: a delayed datagram cannot outlive its snapshot.
@@ -1165,11 +1172,13 @@
       const victim = roster.get(m.target);
       if (!victim || !victim.active || !victim.hp || victim.team===p.team ||
           victim.life!==m.targetLife || now-victim.last>4000) return;
-      if (competitive()) {
-        const participants=[...roster.values()].filter(x=>now-x.last<=7000);
-        if (colorProblem(participants.map(x=>x.shirt)) || m.color!==victim.shirt || m.headshot ||
-            participants.filter(x=>x.shirt===m.color).length!==1) return;
-      }
+      const participants=[...roster.values()].filter(x=>now-x.last<=7000);
+      if (colorProblem(participants) || m.color!==victim.shirt ||
+          m.mode!==state.settings.mode || (competitive() && (m.lower!==victim.pants || m.headshot)) ||
+          m.frames<(threshold()===.9?3:2) || !Number.isSafeInteger(m.frames) ||
+          !Number.isFinite(m.age) || m.age<0 || m.age>300 ||
+          now-snapshots.get(m.base)>1700 || now-victim.last>2500 ||
+          (victim.id!==state.id && now-victim.ack>=4000)) return;
       p.lastShot = m.num;
       const w = weapons.get(p.weapon);
       const hs = m.headshot === true;
@@ -1185,25 +1194,18 @@
       publish({by:p.id,to:victim.id,damage,hs});
     }
     function refreshTargets() {
-      const enemies = [...state.peers.values()].filter(p=>p.team!==state.team && p.alive && p.inCombat);
-      const key = JSON.stringify(enemies.map(p=>[p.id,p.user,p.life]));
-      if (optionsKey!==key) {
-        optionsKey = key;
-        if (!enemies.some(p=>p.id===selected && p.life===activeSelection)) selected='';
-        targetList.innerHTML = '<option value="">Rakip seç</option>' + enemies.map(p=>
-          '<option value="'+p.id+'">'+p.user+' · '+p.id.slice(-3)+'</option>').join('');
-        targetList.value = selected;
-      }
-      targetList.hidden = competitive() || !online() || (!manualTargets && state.peers.size<=1) || ended;
+      const key=JSON.stringify([session,round,life,state.team,shirt,pants,state.settings.mode,threshold(),
+        ...[...state.peers.values()].map(p=>[p.id,p.team,p.life,p.alive,p.inCombat,p.shirt,p.pants])]);
+      if (key!==rosterKey) {resetTracking();rosterKey=key;}
       $('netStatus').textContent = !online() ? 'KURUCU BEKLENİYOR' : ended ? 'TUR BİTTİ' :
-        competitive() ? 'RENK EŞLEŞTİRME' : !targetList.hidden ? 'ELLE SEÇİM' : enemies.length ? '1v1' : 'RAKİP BEKLENİYOR';
+        !state.peers.size ? 'ANTRENMAN' : rosterIssue() ? 'LOBİDE RENKLERİ KONTROL ET' :
+        competitive() ? 'ÜST + ALT' : 'OTOMATİK · ÜST';
     }
-    let manualTargets = false;
     function pickActiveEnemyPeer() {
-      if (competitive()) return matchedPeer(state.aimLock?.person?.color);
-      if (!online() || ended || (!manualTargets && state.peers.size!==1)) return null;
-      const p = manualTargets ? state.peers.get(selected) : state.peers.values().next().value;
-      return p && p.alive && p.inCombat && p.team!==state.team ? p : null;
+      const lock=state.aimLock;
+      if (!lock || performance.now()-lastResult>300 || lock.key!==rosterKey) return null;
+      const p=matchedPeer(lock.person.color,lock.person.lower);
+      return p && lock.id===p.id && lock.life===p.life ? p : null;
     }
     function sync(m) {
       if (!Number.isInteger(m.seconds) || m.seconds<0 || m.seconds>240 ||
@@ -1245,11 +1247,11 @@
       if (changedRound || changedLife) {
         resetEquipment();
         state.eliminatedBy='';
-        if (changedRound) { manualTargets=false; joining=false; }
+        if (changedRound) { joining=false; }
       }
       state.peers.clear();
-      for (const [id,user,team,weapon,hp,gen,active,wait,auto,confirmed,color,kills,deaths] of m.rows) {
-        if (id!==state.id) state.peers.set(id,{id,shirt:validShirt(color)?color:'',kills,deaths,user:cleanName(user),team,life:gen,
+      for (const [id,user,team,weapon,hp,gen,active,wait,auto,confirmed,color,kills,deaths,bottom] of m.rows) {
+        if (id!==state.id) state.peers.set(id,{id,shirt:validShirt(color)?color:'',pants:validShirt(bottom)?bottom:'',kills,deaths,user:cleanName(user),team,life:gen,
           wep:weapons.get(weapon).name,hp,maxHp:state.settings.maxHp,alive:hp>0,
           eliminated:!hp,isHost:id===hostId,confirmed:confirmed!==false,inCombat:active && confirmed!==false});
       }
@@ -1259,11 +1261,6 @@
         $('summary').textContent='Mavi '+m.blue+'  –  '+m.orange+' Turuncu  ·  '+(me[11]||0)+' eleme  /  '+(me[12]||0)+' ölüm';
         $('roundResult').classList.remove('hidden');
       }
-      if (state.peers.size>1 && !manualTargets) {
-        manualTargets=true;
-        endFire();
-        resetTracking();
-      }
       refreshTargets();
       const hit=m.hit;
       if (hit && state.screen==='combat') {
@@ -1272,7 +1269,7 @@
           const target=state.peers.get(hit.to);
           if (target) {
             showHitMarker(hit.hs);
-            pushFeed(target.user+' −'+hit.damage+' · '+target.hp+' HP'+(target.alive?'':' · ELENDİ'),'orange');
+            pushFeed(target.user+' · '+target.id.slice(-3)+' −'+hit.damage+' · '+target.hp+' HP'+(target.alive?'':' · ELENDİ'),'orange');
           }
         }
       }
@@ -1315,6 +1312,10 @@
       try {
         const m=JSON.parse(raw);
         if (m.room!==state.room || !idOK(m.from) || m.from===state.id) return;
+        if (m.protocol!==3) {
+          if (state.screen==='lobby' && !state.peers.size) $('roomStatus').textContent='İki cihaza da YANKI 2.2 kurun.';
+          return;
+        }
         // Two default hosts must not silently form two different lobbies.
         // Only empty, pre-match lobbies can yield. Ignore stale invitations
         // after the guest has been accepted into a room.
@@ -1367,7 +1368,7 @@
       }
       // Re-discover a restarted host after loss of both transports.
       if (!state.isHost && hostId && performance.now()-lastSync>=5000) {
-        request('PRESENCE2',{hostId:'',session:'',user:state.user,team:state.team,
+        request('PRESENCE2',{hostId:'',session:'',shirt,pants,user:state.user,team:state.team,
           weapon:state.wep.id,active:false,rejoin:false});
       } else sendMyState();
       if (state.screen==='lobby') showRoomStatus();
@@ -1376,8 +1377,7 @@
           state.peers.clear();
           if (state.screen==='lobby') renderLobby();
         }
-        selected='';
-        targetList.value='';
+
         refreshTargets();
         updateEliminatedBannerUI();
       }
@@ -1622,7 +1622,7 @@
         const mp = await import('./vendor/mediapipe/vision_bundle.js');
         const files = await mp.FilesetResolver.forVisionTasks(wasmRoot);
         const canvas=document.createElement('canvas');
-        canvas.width=canvas.height=8;
+        canvas.width=8;canvas.height=12;
         localPatch=canvas.getContext('2d',{willReadFrequently:true});
         aiDetector=await mp.PoseLandmarker.createFromOptions(files,YankiPose.options(pose));
         detectorReady();
@@ -1710,7 +1710,7 @@
           else resolve(data);
         };
         try {
-          worker.postMessage({frame, time, threshold: threshold(), ranked:competitive()}, [frame]);
+          worker.postMessage({frame, time, threshold: threshold()}, [frame]);
         } catch (e) {
           clearTimeout(timer);
           frame.close();
@@ -1742,12 +1742,11 @@
           result = await detectInWorker(detectorWorker, frame, time);
         } else {
           const raw=aiDetector.detectForVideo(video,time);
-          result={detections:raw.landmarks.map(points=>
-            YankiPose.describe(points,video,threshold(),competitive() && localPatch)).filter(Boolean)};
+          result=YankiPose.analyze(raw.landmarks,video,threshold(),localPatch);
         }
         if (version !== trackingVersion) return;
         analysisMs = Math.round(performance.now() - time);
-        if (analysisMs > 400) { clearDetection(); return; }
+        if (analysisMs > 300) { clearDetection(); return; }
         lastResult = time;
         showDetections(result, vw, vh);
       } catch (e) {
@@ -1779,7 +1778,7 @@
         if (!(sw>=14 && sh>=18)) continue;
         const headW=(d.head?.width||0)*scale, headH=(d.head?.height||0)*scale;
         const headX=d.head?.originX*scale+offX, headY=d.head?.originY*scale+offY;
-        people.push({color:colorOf(d.rgb),sx,sy,sw,sh,headX,headY,headW,headH});
+        people.push({points:d.points,color:consensus(d.upper,4),lower:consensus(d.lower,2),sx,sy,sw,sh,headX,headY,headW,headH});
       }
       state.aiPeople = people;
 
@@ -1788,18 +1787,23 @@
       const candidates=people.filter(p=>inside(p.sx,p.sy,p.sw,p.sh) ||
         (!competitive() && inside(p.headX,p.headY,p.headW,p.headH)));
       let locked=null;
-      const p=candidates.length===1 ? candidates[0] : null;
-      if (p && (!competitive() || (matchedPeer(p.color) && people.filter(q=>q.color===p.color).length===1))) {
+      const p=candidates.length===1 && !res.uncertain ? candidates[0] : null;
+      const solo=!competitive() && !state.peers.size && state.isHost;
+      const peer=p && matchedPeer(p.color,p.lower);
+      const clash=p && people.some(q=>q!==p && (p.color===q.color ||
+        (Math.min(p.sx+p.sw,q.sx+q.sw)>Math.max(p.sx,q.sx) &&
+         Math.min(p.sy+p.sh,q.sy+q.sh)>Math.max(p.sy,q.sy))));
+      if (p && !clash && (solo || peer)) {
         const prev=priorPose;
         const overlap=prev && Math.max(0,Math.min(p.sx+p.sw,prev.sx+prev.sw)-Math.max(p.sx,prev.sx)) *
           Math.max(0,Math.min(p.sy+p.sh,prev.sy+prev.sh)-Math.max(p.sy,prev.sy));
         const same=prev && now-prev.at<650 && prev.mode===state.settings.mode &&
-          prev.level===threshold() && (!competitive() || prev.color===p.color) &&
+          prev.level===threshold() && prev.id===peer?.id && prev.life===peer?.life &&
           overlap/(p.sw*p.sh+prev.sw*prev.sh-overlap)>.35;
         consecutive=same ? consecutive+1 : 1;
-        priorPose={...p,at:now,mode:state.settings.mode,level:threshold()};
+        priorPose={...p,id:peer?.id,life:peer?.life,at:now,mode:state.settings.mode,level:threshold()};
         if (consecutive>=(threshold()===.9?3:2)) {
-          locked={person:p,headshot:!competitive() && inside(p.headX,p.headY,p.headW,p.headH)};
+          locked={person:p,id:peer?.id,life:peer?.life,key:rosterKey,frames:consecutive,headshot:!competitive() && inside(p.headX,p.headY,p.headW,p.headH)};
         }
       } else {priorPose=null;consecutive=0;}
       state.aimLock = locked;
@@ -1810,15 +1814,16 @@
         lt.style.display = 'block';
         lt.style.background = locked.headshot ? 'rgba(251,191,36,.92)' : 'rgba(239,68,68,.90)';
         lt.style.color = locked.headshot ? '#140c02' : '#fff';
-        lt.textContent = competitive() ? (palette[locked.person.color]+' · '+matchedPeer(locked.person.color).user) : locked.headshot ? `◉ KAFA KİLİDİ · ${state.settings.hsMult}×` : `◉ İNSAN DOĞRULANDI`;
+        lt.textContent = peer ? peer.user+' · '+peer.id.slice(-3)+' · '+palette[p.color] : 'ANTRENMAN';
       } else {
         ch.className = '';
         lt.style.display = 'none';
       }
 
       if (state.aiState === 'ready') {
-        $('arStatusPill').textContent = competitive()? (locked?'RENK EŞLEŞTİ':'RENK BEKLENİYOR') :
-          locked ? 'HEDEF DOĞRULANDI' : priorPose ? 'KONTROL EDİLİYOR' : 'KAMERA · CANLI';
+        $('arStatusPill').textContent = locked ? 'HEDEF DOĞRULANDI' :
+          clash || res.uncertain || candidates.length>1 ? 'BELİRSİZ · İSABET YOK' :
+          priorPose ? 'KONTROL EDİLİYOR' : p && !solo ? 'RENK EŞLEŞMEDİ' : 'KAMERA · CANLI';
       }
     }
 
@@ -1863,6 +1868,20 @@
       pushFeed(attacker+' −'+dmg+' HP'+(headshot?' (KAFA!)':''),'red');
     }
 
+    let shotPatch;
+    function stillMatches(lock) {
+      if (!lock?.person.points || video.readyState<2 || !video.videoWidth || video.paused) return false;
+      try {
+        if (!shotPatch) {
+          const canvas=document.createElement('canvas');
+          canvas.width=8;canvas.height=12;
+          shotPatch=canvas.getContext('2d',{willReadFrequently:true});
+        }
+        const d=YankiPose.describe(lock.person.points,video,threshold(),shotPatch);
+        return d && consensus(d.upper,4)===lock.person.color &&
+          (!competitive() || consensus(d.lower,2)===lock.person.lower);
+      } catch { return false; }
+    }
     function fireWeapon(now, continuing = false) {
       if (state.screen !== 'combat' || document.hidden || ended || now < state.nextShotAt) return;
       if (!state.alive || state.hp <= 0 || state.reloadT >= 0) return;
@@ -1878,10 +1897,12 @@
       vib(20);
 
       if (state.camReady && state.aiState === 'ready') {
-        if (state.aimLock && now-lastResult<=400) {
+        if (state.aimLock && now-lastResult<=300) {
           const target=pickActiveEnemyPeer();
-          if (target && (competitive() || manualTargets || state.aiPeople.length===1)) {
-            request('SHOT2',{target:target.id,targetLife:target.life,weapon:state.wep.id,
+          if (target && !stillMatches(state.aimLock)) { resetTracking();return; }
+          if (target) {
+            request('SHOT3',{target:target.id,targetLife:state.aimLock.life,weapon:state.wep.id,
+              frames:state.aimLock.frames,mode:state.settings.mode,age:performance.now()-lastResult,lower:state.aimLock.person.lower,
               headshot:state.aimLock.headshot,color:state.aimLock.person?.color});
           }
         }
@@ -1980,7 +2001,7 @@
       modeUI();
       const me = {
         id: state.id,
-        shirt, user: state.user + ' (Sen)',
+        shirt,pants, user: state.user + ' (Sen)',
         team: state.team,
         isHost: state.isHost,
         wep: state.wep.name,
@@ -2001,7 +2022,7 @@
         if (x.confirmed===false) badge = '<span class="st-pill st-lobby mono">ONAY BEKLENİYOR</span>';
         else if (x.eliminated) badge = '<span class="st-pill st-elim mono">ELENDİ</span>';
         else if (x.inCombat) badge = `<span class="st-pill st-live mono">SAVAŞTA · ${x.hp} HP</span>`;
-        return `<div class="player-row"><div>${hostStar}<strong style="color:${col}">${x.user} · ${x.id.slice(-3)}${competitive()?' · '+(palette[x.shirt]||'—'):''}</strong> <span class="mono" style="font-size:10px;color:#94a3b8;margin-left:4px;">${x.wep}</span></div>${badge}</div>`;
+        return `<div class="player-row"><div>${hostStar}<strong style="color:${col}">${x.user} · ${x.id.slice(-3)}${' · '+(palette[x.shirt]||'—')+(competitive()?'/'+(palette[x.pants]||'—'):'')}</strong> <span class="mono" style="font-size:10px;color:#94a3b8;margin-left:4px;">${x.wep}</span></div>${badge}</div>`;
       };
       $('listBlue').innerHTML = b.map(x => row(x, '#7dd3fc')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Mavi takım boş</div>';
       $('listOrange').innerHTML = o.map(x => row(x, '#fdba74')).join('') || '<div style="padding:10px;font-size:11px;color:#64748b;">Turuncu takım boş</div>';
@@ -2192,7 +2213,7 @@
       }
 
       if (state.screen === 'combat') {
-        if (state.aiPeople.length && performance.now() - lastResult > 400) clearDetection(true);
+        if (state.aiPeople.length && performance.now() - lastResult > 300) clearDetection(true);
         if (state.firing && state.wep.auto) fireWeapon(performance.now(), true);
         state.recoil = Math.max(0, state.recoil - dt * 7.2);
         state.flash = Math.max(0, state.flash - dt * 24);
@@ -2256,9 +2277,9 @@
             // Overhead Name + Live HP Bar
             const lx = p.sx + p.sw * 0.5;
             const ly = Math.max(28, p.sy - 12);
-            const enemyPeer = isLocked && (competitive() || manualTargets || state.aiPeople.length===1) ? chosen : null;
+            const enemyPeer = isLocked ? chosen : null;
             const label = enemyPeer
-              ? `${competitive()?'RENK':'SEÇİLİ'} · ${enemyPeer.user} · ${Math.round(enemyPeer.hp)} HP`
+              ? `${enemyPeer.user} · ${enemyPeer.id.slice(-3)} · ${Math.round(enemyPeer.hp)} HP`
               : 'Eşleşme bekleniyor';
             ovCtx.font = 'bold 11px monospace';
             const tw = Math.max(120, ovCtx.measureText(label).width + 20);

@@ -21,15 +21,21 @@ function client(id,team,host=false){
     localStorage:{getItem:noop,setItem:noop},GLTFLoader:class{},performance:{now:()=>time},
     console:{warn:(...a)=>errors.push(a)},Date:{now:()=>time}};
   const api=vm.runInNewContext(src+`
+    let live;
+    video.readyState=4;video.videoWidth=640;
+    const YankiPose={describe(){return live}};
     startRearCamera=()=>{};loadCombatWeapon=()=>{};refreshArmoryModel=()=>{};
     ({state,ui:$,setTeam,openSession,gotoScreen,heartbeat,sendMyState,request,selectWeapon,ARSENAL,
       rejoinCombatNow,newHostRound,pickActiveEnemyPeer,fireWeapon,
-      select(id){targetList.value=id;targetList.onchange()},
-      aim(){state.camReady=true;state.aiState='ready';state.aimLock={headshot:false};lastResult=performance.now()},
-      unionGrids,
-      see(rgb){
+      unionGrids,swap(rgb){live.upper=Array(4).fill(rgb)},
+      see(rgb,lower=[20,20,20],extra=[],uncertain=false){
         state.camReady=true;state.aiState='ready';lastResult=performance.now();
-        showDetections({detections:[{verified:true,rgb,boundingBox:{originX:240,originY:110,width:160,height:160}}]},640,360);
+        const body=live={points:[],verified:true,upper:[rgb,rgb,rgb,rgb],lower:[lower,lower],
+          boundingBox:{originX:240,originY:110,width:160,height:160}};
+        showDetections({detections:[body,...extra],uncertain},640,360);
+      },
+      aim(rgb){
+        this.see(rgb);this.see(rgb);
       },
       receive:window.onYankiUdpPacket})
   `,ctx);
@@ -50,19 +56,38 @@ function drain(skip=null){
   assert.deepEqual(errors,[]);
 }
 drain();
+function outfit(p,color,bottom='black'){
+  p.ui('shirt').value=color;p.ui('pants').value=bottom;p.ui('shirt').onchange();drain();
+}
+const red=[205,18,20], green=[15,188,25], blue=[20,45,200], yellow=[219,215,20];
+all.forEach((p,i)=>outfit(p,['blue','yellow','green','red'][i]));
 for(const p of all){p.rejoinCombatNow();drain()}
 for(const p of all)assert.equal(p.state.peers.size,3);
 assert.equal(b.pickActiveEnemyPeer(),null);
 b.aim();b.fireWeapon(time);
 assert.equal(queue.length,0,'ambiguous shot cannot damage first enemy');
-b.select(d.state.id);
+let viewed=red;
+time+=120;b.aim(red);b.swap(green);b.fireWeapon(time);
+assert.equal(queue.length,0,'camera switched after last inference');
+assert.equal(b.state.aimLock,null);
+b.aim(blue);assert.equal(b.pickActiveEnemyPeer(),null);
+b.see(green);b.see(red);assert.equal(b.pickActiveEnemyPeer(),null);
+b.aim(red);assert.equal(b.pickActiveEnemyPeer().id,d.state.id);
+b.see(red,[],[],true);assert.equal(b.pickActiveEnemyPeer(),null);
+b.aim(red);b.see(red,[],[{verified:true,upper:Array(4).fill(green),boundingBox:{originX:390,originY:110,width:140,height:160}}]);
+assert.equal(b.pickActiveEnemyPeer(),null);
+b.aim(red);time+=305;assert.equal(b.pickActiveEnemyPeer(),null);
 function shoot(){
   time+=110;
-  b.aim();b.fireWeapon(time);
+  b.aim(viewed);b.fireWeapon(time);
   assert.equal(queue.length,1);
   return JSON.stringify(queue[0]);
 }
 const first=shoot();
+host.receive(JSON.stringify({...JSON.parse(first),target:c.state.id}));
+assert.equal(host.state.peers.get(c.state.id).hp,100);
+host.receive(JSON.stringify({...JSON.parse(first),frames:1}));
+assert.equal(host.state.peers.get(d.state.id).hp,100);
 drain(c);
 assert.equal(d.state.hp,66);
 assert.equal(c.state.hp,100);
@@ -90,33 +115,33 @@ host.receive(JSON.stringify(fake));drain();assert.equal(host.state.hp,100);
 host.newHostRound();drain();host.heartbeat();drain();
 assert.equal(b.state.blueScore,0);assert.equal(b.state.mag,30);
 host.receive(delayed);drain();assert.equal(d.state.hp,100);
-b.select(c.state.id);shoot();drain();assert.equal(c.state.hp,66);
+viewed=green;shoot();drain();assert.equal(c.state.hp,66);
 c.state.mag=5;c.gotoScreen('armory');c.selectWeapon(c.ARSENAL[1]);c.selectWeapon(c.ARSENAL[0]);
 c.rejoinCombatNow();drain();assert.equal(c.state.hp,66);assert.equal(c.state.mag,5);
 time+=240100;
 for(const p of all.slice(1))p.heartbeat();drain();host.heartbeat();drain();
 for(const p of all){assert.equal(p.state.timer,0);assert.equal(p.state.screen,'lobby')}
-console.log('PASS: 2v2, dual delivery, explicit targets, lost sync, score, rejoin, team, stale shots, ammo, match end');
+console.log('PASS: 2v2, dual delivery, automatic targets, conflicting shirt, stale lock, partial and overlapping bodies, lost sync, score, rejoin, team, stale shots, ammo, match end');
 // 1v1 requires exactly one visible person. No valid target when the host goes silent.
 all.length=0;
 const a1=client('PONE11','blue',true), a2=client('PTWO22','orange');
-all.push(a1,a2);drain();
+all.push(a1,a2);drain();outfit(a1,"blue");outfit(a2,"red");
 for(const p of all){p.rejoinCombatNow();drain()}
-a1.aim();a1.state.aiPeople=[{},{}];a1.fireWeapon(time);drain();
+a1.aim(green);a1.fireWeapon(time);drain();
 assert.equal(a2.state.hp,100);
-a1.state.aiPeople=[{}];time+=100;a1.aim();a1.fireWeapon(time);
+a1.state.aiPeople=[{}];time+=100;a1.aim(red);a1.fireWeapon(time);
 const oldSync=JSON.stringify(queue[0]);
 drain();assert.equal(a2.state.hp,66);
-time+=120;a1.aim();a1.fireWeapon(time);drain();
+time+=120;a1.aim(red);a1.fireWeapon(time);drain();
 a2.receive(oldSync);assert.equal(a2.state.hp,32);
 a1.state.settings.deathMode='respawn';
-time+=120;a1.aim();a1.fireWeapon(time);drain();assert.equal(a2.state.hp,0);
+time+=120;a1.aim(red);a1.fireWeapon(time);drain();assert.equal(a2.state.hp,0);
 time+=3100;a1.heartbeat();drain();
 assert.equal(a2.state.hp,100);assert.equal(a1.state.blueScore,1);
-a2.state.aiPeople=[{}];a2.aim();a2.fireWeapon(time);
+a2.state.aiPeople=[{}];a2.aim(blue);a2.fireWeapon(time);
 time+=2600;drain();assert.equal(a1.state.hp,100);
 time+=1600;assert.equal(a2.pickActiveEnemyPeer(),null);
-a2.heartbeat();drain();a1.heartbeat();drain();assert.equal(a2.pickActiveEnemyPeer().id,a1.state.id);
+a2.heartbeat();drain();a1.heartbeat();drain();a2.aim(blue);assert.equal(a2.pickActiveEnemyPeer().id,a1.state.id);
 console.log('PASS: 1v1, ambiguous view, snapshot order, automatic respawn, expired shot, host timeout');
 // Two phones left on the default room-owner setting, with identical nicknames.
 all.length=0;
@@ -150,6 +175,8 @@ assert.equal(tablet.state.peers.size,0);
 time+=1000;tablet.heartbeat();drain();
 assert.equal(phone.state.peers.get(tablet.state.id).confirmed,true);
 assert.equal(tablet.state.peers.size,1);
+assert.equal(phone.ui('btnPlayAR').disabled,true);
+outfit(phone,"red");outfit(tablet,"blue");
 assert.equal(phone.ui('btnPlayAR').disabled,false);
 assert.equal(tablet.ui('btnPlayAR').disabled,false);
 time+=5200;tablet.heartbeat();drain(tablet);
@@ -168,7 +195,7 @@ all.push(bluePlayer,redPlayer);drain();
 bluePlayer.ui('rankMode').onclick();drain();
 assert.equal(redPlayer.state.settings.mode,'ranked');
 for (const p of all) {
-  p.ui('shirt').value='blue';p.ui('shirt').onchange();drain();
+  outfit(p,'blue');
 }
 bluePlayer.heartbeat();drain();
 assert.equal(bluePlayer.ui('btnPlayAR').disabled,true);
@@ -177,6 +204,7 @@ for (const p of all) {
   assert.equal(p.ui('btnPlayAR').disabled,false);
   p.rejoinCombatNow();drain();
 }
+bluePlayer.see(red,blue);time+=215;bluePlayer.see(red,blue);assert.equal(bluePlayer.state.aimLock,null);
 bluePlayer.see([200,20,20]);assert.equal(bluePlayer.state.aimLock,null);
 time+=250;bluePlayer.see([220,23,15]);assert.equal(bluePlayer.pickActiveEnemyPeer().id,redPlayer.state.id);
 bluePlayer.fireWeapon(time);drain();

@@ -10,11 +10,9 @@ self.onmessage=async ({data})=>{
       self.postMessage({ready:true});
       return;
     }
-    if (data.ranked && !patch) patch=new OffscreenCanvas(8,8).getContext('2d',{willReadFrequently:true});
+    if (!patch) patch=new OffscreenCanvas(8,12).getContext('2d',{willReadFrequently:true});
     const result=detector.detectForVideo(frame,data.time);
-    const detections=result.landmarks.map(points=>
-      YankiPose.describe(points,frame,data.threshold,data.ranked && patch)).filter(Boolean);
-    self.postMessage({detections});
+    self.postMessage(YankiPose.analyze(result.landmarks,frame,data.threshold,patch));
   } catch(error) {
     self.postMessage({error:String(error)});
   } finally { frame?.close(); }

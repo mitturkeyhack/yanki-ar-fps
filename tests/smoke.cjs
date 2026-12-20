@@ -64,7 +64,21 @@ const server=http.createServer((req,res)=>{
           ctx.drawImage(img,i-2,0,canvas.width+2,canvas.height);
           const frame=await createImageBitmap(canvas);
           const r=await send({frame,time:100+200*i,threshold:.8,ranked:i>=2},[frame]);
-          hits.push(r.detections.filter(d=>d.verified && (i<2 || d.rgb?.length===3)).length);
+          if (counts.length===0 && i===0) {
+            const d=r.detections[0];
+            const paint=document.createElement('canvas');
+            paint.width=canvas.width;paint.height=canvas.height;
+            const c=paint.getContext('2d');
+            c.fillStyle='red';c.fillRect(0,0,paint.width,paint.height);
+            const split=Math.max(d.points[23].y,d.points[24].y)*paint.height;
+            c.fillStyle='blue';c.fillRect(0,split,paint.width,paint.height);
+            const patch=document.createElement('canvas');patch.width=8;patch.height=12;
+            const sample=YankiPose.describe(d.points,paint,.8,patch.getContext('2d'));
+            if (sample.upper.length!==4 || !sample.upper.every(rgb=>rgb[0]>230) ||
+              sample.lower.length!==2 || !sample.lower.every(rgb=>rgb[2]>230)) throw Error('Outfit sampling failed');
+            console.log('PASS: upper and lower garment patches');
+          }
+          hits.push(r.detections.filter(d=>d.verified && d.upper?.length===4).length);
         }
         worker.terminate();counts.push(hits);
       }
