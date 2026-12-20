@@ -25,6 +25,7 @@ jobs:
           node --check android-app/app/src/main/assets/detector-worker.js
           node tests/perf.cjs
           node tests/network.cjs
+          node --experimental-global-webcrypto tests/relaytest.cjs
 
       - name: Vendor Three.js & MediaPipe AI Human Detector offline inside Android assets
         run: |
@@ -65,7 +66,7 @@ jobs:
           sed -i '/^ *debug { *$/a\            applicationIdSuffix = ".sync"' app/build.gradle.kts
           grep -q 'applicationIdSuffix = ".sync"' app/build.gradle.kts
           sed -i 's/android:label="YANKI AR"/android:label="YANKI Sync"/' app/src/main/AndroidManifest.xml
-          sed -i "s/versionCode = 3$/versionCode = $((2300 + GITHUB_RUN_NUMBER))/; s/versionName = \"1.2.0\"/versionName = \"2.3.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
+          sed -i "s/versionCode = 3$/versionCode = $((2400 + GITHUB_RUN_NUMBER))/; s/versionName = \"1.2.0\"/versionName = \"2.4.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
           sed -i '/^ *debug { *$/a\            signingConfig = null' app/build.gradle.kts
           gradle assembleDebug --no-daemon --stacktrace
           mkdir -p "$RUNNER_TEMP/sync-stage"

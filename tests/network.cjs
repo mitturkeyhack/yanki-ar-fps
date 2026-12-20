@@ -27,7 +27,7 @@ function client(id,team,host=false){
     startRearCamera=()=>{};loadCombatWeapon=()=>{};refreshArmoryModel=()=>{};
     ({state,ui:$,setTeam,openSession,gotoScreen,heartbeat,sendMyState,request,selectWeapon,ARSENAL,
       rejoinCombatNow,newHostRound,pickActiveEnemyPeer,fireWeapon,
-      unionGrids,swap(rgb){live.upper=Array(4).fill(rgb)},
+      signal:window.yankiSignal,unionGrids,swap(rgb){live.upper=Array(4).fill(rgb)},
       see(rgb,lower=[20,20,20],extra=[],uncertain=false){
         state.camReady=true;state.aiState='ready';lastResult=performance.now();
         const body=live={points:[],verified:true,upper:[rgb,rgb,rgb,rgb],lower:[lower,lower],
@@ -67,6 +67,13 @@ assert.equal(b.pickActiveEnemyPeer(),null);
 b.aim();b.fireWeapon(time);
 assert.equal(queue.length,0,'ambiguous shot cannot damage first enemy');
 let viewed=red;
+b.aim(red);assert.equal(b.pickActiveEnemyPeer().id,d.state.id);
+b.signal('motion');assert.equal(b.pickActiveEnemyPeer(),null);time+=200;
+b.ui('gpsToggle').onclick();b.signal('fix',32,25);
+b.aim(red);time+=220;assert.equal(b.pickActiveEnemyPeer(),null);
+b.signal('weak');b.aim(red);time+=220;assert.equal(b.pickActiveEnemyPeer().id,d.state.id);
+b.ui('gpsToggle').onclick();
+console.log('PASS: motion clears locks, moving GPS shortens freshness window, weak GPS fallback');
 time+=120;b.aim(red);b.swap(green);b.fireWeapon(time);
 assert.equal(queue.length,0,'camera switched after last inference');
 assert.equal(b.state.aimLock,null);

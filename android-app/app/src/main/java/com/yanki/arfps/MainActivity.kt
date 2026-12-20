@@ -1,6 +1,13 @@
 package com.yanki.arfps
 
 import android.Manifest
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -195,6 +202,11 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if(requestCode==1002) {
+            if(!fine()) { gpsWanted=false;updateHud("denied") }
+            sensors()
+            return
+        }
         if (requestCode == REQ_PERMS) {
             if (!running) {
                 bootAppAndNetworking()
@@ -354,8 +366,105 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private var foreground=false
+    private var playing=false
+    private var gpsWanted=false
+    private var listening=false
+    private var gpsRunning=false
+    private var origin: Location?=null
+    private var lastPulse=0L
+    private var accelerations=0
+    private var rotations=0
+    private var gyroPresent=false
+    private val motion by lazy {getSystemService(Context.SENSOR_SERVICE) as SensorManager}
+    private val gps by lazy {getSystemService(Context.LOCATION_SERVICE) as LocationManager}
+    private fun updateHud(signal:String, speed:Int=0, metres:Int=-1) {
+        if (running && foreground && webLoaded)
+            webView.evaluateJavascript("window.yankiSignal && window.yankiSignal('$signal',$speed,$metres)", null)
+    }
+    private val movement=object: SensorEventListener {
+        override fun onAccuracyChanged(sensor:Sensor?, accuracy:Int) {}
+        override fun onSensorChanged(e:SensorEvent) {
+            if (!playing || !foreground || !listening) return
+            val v=e.values
+            val norm=kotlin.math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2])
+            val fast=when(e.sensor.type) {
+                Sensor.TYPE_GYROSCOPE -> {
+                    rotations=if(norm>1.55f) rotations+1 else 0
+                    rotations>=2
+                }
+                Sensor.TYPE_ACCELEROMETER -> {
+                    val delta=kotlin.math.abs(norm-SensorManager.GRAVITY_EARTH)
+                    accelerations=if(delta>4.8f) accelerations+1 else 0
+                    accelerations>=2
+                }
+                else -> false
+            }
+            if(fast && e.timestamp-lastPulse>=105000000L) {
+                lastPulse=e.timestamp
+                updateHud("motion")
+            }
+        }
+    }
+    private val positions=object:LocationListener {
+        override fun onLocationChanged(fix:Location){
+            if (!foreground || !gpsWanted || !gpsRunning) return
+            val age=android.os.SystemClock.elapsedRealtimeNanos()-fix.elapsedRealtimeNanos
+            if (age !in 0L..5000000000L || !fix.hasAccuracy() || fix.accuracy !in 0.01f..12f) {
+                updateHud("weak")
+                return
+            }
+            if(origin==null) origin=Location(fix)
+            val start=origin ?: return
+            val distance=fix.distanceTo(start)
+            val metres=if(distance<=fix.accuracy+start.accuracy) -1 else (distance/5f).toInt()*5
+            val usable=fix.hasSpeed() && fix.speed in 0f..25f &&
+                (Build.VERSION.SDK_INT<26 || (fix.hasSpeedAccuracy() && fix.speedAccuracyMetersPerSecond<=1.2f))
+            updateHud("fix",if(usable) (fix.speed*10).toInt() else 0,metres)
+        }
+        override fun onProviderDisabled(provider:String){ updateHud("off") }
+        override fun onProviderEnabled(provider:String){ updateHud("seeking") }
+        @Deprecated("Legacy callback")
+        override fun onStatusChanged(provider:String?, status:Int, extras:Bundle?){}
+    }
+    private fun fine()=ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+    @SuppressLint("MissingPermission")
+    private fun sensors() {
+        if (foreground && playing && !listening) {
+            accelerations=0; rotations=0; lastPulse=0
+            val a=motion.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            val g=motion.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+            val hasA=a!=null && motion.registerListener(movement,a,40000)
+            gyroPresent=g!=null && motion.registerListener(movement,g,40000)
+            listening=hasA || gyroPresent
+            updateHud(if(hasA && gyroPresent) "both" else if(listening) "single" else "none")
+        } else if ((!foreground || !playing) && listening) {
+            listening=false
+            motion.unregisterListener(movement)
+        }
+        if (!gpsWanted || !foreground || !fine()) {
+            if(gpsRunning) {
+                gpsRunning=false
+                try {gps.removeUpdates(positions)} catch(_:Exception){}
+            }
+            if(!gpsWanted) origin=null
+            if(gpsWanted && foreground && !fine()) updateHud("denied")
+            return
+        }
+        if(gpsRunning) return
+        try {
+            gps.requestLocationUpdates(LocationManager.GPS_PROVIDER,1500L,0f,positions,android.os.Looper.getMainLooper())
+            gpsRunning=true
+            updateHud(if(gps.isProviderEnabled(LocationManager.GPS_PROVIDER)) "seeking" else "off")
+        } catch(_:Exception) {
+            updateHud("unavailable")
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        foreground=true
+        sensors()
         if (running && localPlay) checkExistingGroup()
     }
 
@@ -375,7 +484,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleP2pConnectionInfo(info: WifiP2pInfo) {
-        if (!info.groupFormed || info.groupOwnerAddress == null) return
+        if (!localPlay || !info.groupFormed || info.groupOwnerAddress == null) return
         val ownerIp = info.groupOwnerAddress.hostAddress ?: return
         val endpoint = "${info.isGroupOwner}:$ownerIp"
         if (!running || (p2pConnected && groupEndpoint == endpoint)) return
@@ -522,7 +631,7 @@ class MainActivity : AppCompatActivity() {
             udpSocket = sock
 
             ioExecutor.execute {
-                val buf = ByteArray(4096)
+                val buf = ByteArray(12288)
                 val packet = DatagramPacket(buf, buf.size)
                 while (running && !sock.isClosed) {
                     try {
@@ -564,6 +673,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        foreground=false
+        gpsWanted=false
+        sensors()
         running = false
         try { p2pReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         closeP2pSockets()
@@ -615,10 +727,26 @@ class MainActivity : AppCompatActivity() {
     }
     override fun onPause() {
         stopScan()
+        foreground=false
+        sensors()
         super.onPause()
     }
 
     inner class YankiNativeBridge {
+        @JavascriptInterface
+        fun setPlaying(value:Boolean) {
+            runOnUiThread { playing=value; sensors() }
+        }
+        @JavascriptInterface
+        fun setGps(enabled:Boolean) {
+            runOnUiThread {
+                gpsWanted=enabled
+                if(enabled && !fine()) {
+                    ActivityCompat.requestPermissions(this@MainActivity,arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),1002)
+                } else sensors()
+            }
+        }
+
         @JavascriptInterface
         fun copyInvite(text: String) {
             if (!Regex("[A-Z2-9-]{23}").matches(text)) return
@@ -634,11 +762,13 @@ class MainActivity : AppCompatActivity() {
                 if (enabled) {
                     if (udpSocket==null) startWifiUdpArena()
                     if (p2pManager==null) initWifiDirect() else discoverWifiDirectPeers(false)
+                    checkExistingGroup()
                 } else {
                     autoConnectWanted=false
                     try { p2pReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
                     p2pReceiver=null
                     closeP2pSockets()
+                    if(Build.VERSION.SDK_INT>=27) try {p2pChannel?.close()} catch(_:Exception){}
                     p2pManager=null
                     p2pChannel=null
                     try { udpSocket?.close() } catch (_: Exception) {}

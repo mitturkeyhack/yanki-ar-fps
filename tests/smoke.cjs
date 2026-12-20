@@ -91,10 +91,19 @@ const server=http.createServer((req,res)=>{
     if(counts[0].some(n=>n<1)||counts.slice(1).flat().some(Boolean)||errors.length)
       throw Error('UI or detector failed: '+errors.join(','));
     console.log('PASS: lobby, armory, combat, tablet, pose worker');
+    async function testRooms(local){
     const duo=await Promise.all([0,1].map(async i=>{
       const tab=await browser.newPage({viewport:{width:800,height:360}});
       tab.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
       tab.on('websocket',ws=>ws.on('socketerror',err=>console.log('Relay error',String(err).slice(0,120))));
+      if(local){
+        await tab.route('**/mqtt.min.js',r=>r.fulfill({contentType:'application/javascript',body:'window.mqtt={connect(){throw Error("offline test")}}'}));
+        await tab.exposeFunction('sendLocal',raw=>{
+          for(const peer of local) if(peer!==tab) peer.evaluate(msg=>window.onYankiUdpPacket?.(msg),raw).catch(()=>{});
+        });
+        await tab.addInitScript(()=>window.YankiNative={setLocalPlay(){},setGps(){},sendUdp(raw){window.sendLocal(raw)}});
+        local.push(tab);
+      }
       await tab.goto(page.url());
       await tab.waitForSelector('.wep-tile',{state:'attached'});
       await tab.fill('#inpUser','TEST'+i);
@@ -110,8 +119,9 @@ const server=http.createServer((req,res)=>{
     try {
       await Promise.all(duo.map(t=>t.waitForFunction(()=>document.querySelector('#roomStatus').textContent.includes('BAĞLI · 2') &&
         !document.querySelector('#btnPlayAR').disabled,null,{timeout:35000})));
-      console.log('PASS: two separate browser contexts, encrypted internet relay, two-way room and outfits');
-      await host.screenshot({path:process.env.RUNNER_TEMP+'/sync-stage/online.jpg',quality:85});
+      if(local) console.log('PASS: two hybrid rooms connected via simulated local transport while internet disabled');
+      else console.log('PASS: two separate browser contexts, encrypted internet relay, two-way room and outfits');
+      await host.screenshot({path:process.env.RUNNER_TEMP+'/sync-stage/'+(local?'hybrid':'online')+'.jpg',quality:85});
       await host.click('#rankMode');
       await guest.waitForSelector('#pants',{state:'visible',timeout:9000});
       await Promise.all(duo.map(t=>t.click('#btnBackLogin')));
@@ -120,5 +130,9 @@ const server=http.createServer((req,res)=>{
       for(const t of duo) console.log('Room diagnostics',await t.locator('#roomStatus').innerText(),await t.locator('#lobbyNetInfo').innerText());
       throw err;
     }
+    await Promise.all(duo.map(t=>t.close()));
+    }
+    await testRooms([]);
+    await testRooms(null);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

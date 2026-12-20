@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI Sync 2.3</title>
+  <title>YANKI Sync 2.4</title>
   <style>
     :root {
       --bg: #070a10;
@@ -260,6 +260,18 @@
     #inpRoom{font-size:clamp(11px,1.75vw,15px);width:100%;min-width:0}
     #inpRoom[readonly]{color:#ffca77}
     @media(max-width:680px){#inviteCode{font-size:12px}#transport button{font-size:10px;padding:6px}}
+    #gpsToggle.active{color:#62edc7;border-color:#26be9e}
+    #gpsToggle[hidden]{display:none!important}
+    #scrLobby .modebar{gap:4px}
+    @media(max-width:840px){
+      #scrLobby .mode{font-size:10px;padding:6px 9px}
+      #shirt,#pants,#quality{font-size:11px;padding:0 3px}
+      #inviteStrip{padding:1px 5px}
+      #inviteCode{font-size:12px}
+      #directPeersBar{max-height:32px;overflow:auto}
+      #transport button{padding:6px;font-size:10px}
+      .lobby-top>div:first-child{max-width:42%}
+    }
   </style>
 </head>
 <body>
@@ -295,11 +307,12 @@
             </svg>
           </div>
           <div>
-            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.3</span></div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.4</span></div>
             <div class="mono" style="font-size:10px;color:#94a3b8;">TAKIM ÇATIŞMASI　 /　 1v1 – 4v4</div>
           </div>
         </div>
         <div id="transport">
+          <button id="hybridMode" class="btn btn-ghost">HİBRİT</button>
           <button id="internetMode" class="btn btn-ghost">İNTERNET</button>
           <button id="lanMode" class="btn btn-ghost">WI-FI DIRECT</button>
         </div>
@@ -386,6 +399,7 @@
         <select id="quality" aria-label="Cihaz performansı">
           <option value="eco">Ekonomik</option><option value="balanced" selected>Dengeli</option><option value="high">Yüksek</option>
         </select>
+        <button id="gpsToggle" class="btn btn-ghost" style="font-size:10px;padding:5px 8px">GPS AÇ</button>
         <button id="openScan" class="btn btn-ghost" style="font-size:11px;padding:4px 10px">ALAN TARA</button>
       </div>
       <div id="modeNote"></div>
@@ -606,6 +620,7 @@
       <div style="position:absolute;left:12px;top:85px;z-index:16;display:grid;gap:4px">
         <span id="netStatus" class="glass mono" style="font-size:10px;padding:4px 8px;color:white"></span>
       </div>
+      <span id="sensorLine" class="mono" style="position:absolute;left:13px;top:110px;font-size:10px;pointer-events:none;color:white;text-shadow:0 1px 3px #000"></span>
       <output id="perfStats" hidden class="glass mono" style="position:absolute;left:12px;top:55px;z-index:15;padding:5px;font-size:11px;pointer-events:none"></output>
       <div id="feedBox" class="mono"></div>
 
@@ -710,9 +725,20 @@
 
     const relay=window.YankiInternet;
     let internet=false,link=null,connected=false,invite='',hostInvite='',guestInvite='';
-    function showTransport(wan) {
+    let hybrid=false,localReady=false,directGroup=false,lastLocal=-Infinity;
+    const waitingLink=()=>internet&&!connected&&!localReady;
+    function updateLinks(){
+      if(!hybrid)return;
+      const recent=performance.now()-lastLocal<4000;
+      $('lobbyNetInfo').textContent=(recent?'Yerel veri aktif':directGroup?'Direct bağlı':'Direct aranıyor')+
+        (connected?' · İnternet bağlı':' · İnternet bekleniyor');
+      $('lobbyNetInfo').style.color=connected||recent?'#5de7bd':'#fbbf24';
+    }
+    function showTransport(wan,both=false) {
+      hybrid=both;
+      $('hybridMode').classList.toggle('on',hybrid);
       internet=wan;
-      $('internetMode').classList.toggle('on',wan);
+      $('internetMode').classList.toggle('on',wan&&!hybrid);
       $('lanMode').classList.toggle('on',!wan);
       const input=$('inpRoom');
       input.readOnly=wan && state.isHost;
@@ -720,9 +746,10 @@
       input.placeholder=wan?'Davet kodunu yapıştır':'4826';
       input.value=wan ? (state.isHost?relay.format(hostInvite):guestInvite) : (localStorage.getItem('yanki_room')||'4826');
       $('roomLabel').textContent=wan?(state.isHost?'Davet kodun':'Davet kodu'):'Oda kodu';
-      $('joinHint').textContent=wan ? (state.isHost?'Lobide kodu kopyala ve sadece oyuncularla paylaş.':'Kurucunun kodunu gir. Aynı Wi-Fi ağı gerekmez.') :
+      $('joinHint').textContent=hybrid?'Wi-Fi Direct + internet · Aynı davet kodunu kullanın. GPS isteğe bağlıdır.':wan ? (state.isHost?'Lobide kodu kopyala ve sadece oyuncularla paylaş.':'Kurucunun kodunu gir. Aynı Wi-Fi ağı gerekmez.') :
         'İnternetsiz oyun · İki cihazda da Wi-Fi açık olmalı.';
     }
+    $('hybridMode').onclick=()=>showTransport(true,true);
     $('internetMode').onclick=()=>showTransport(true);
     $('lanMode').onclick=()=>showTransport(false);
     $('inpRoom').oninput=()=>{ if(internet&&!state.isHost) guestInvite=$('inpRoom').value; };
@@ -739,16 +766,18 @@
       connected=up;
       $('lobbyNetInfo').textContent=msg;
       $('lobbyNetInfo').style.color=up?'#4ade80':'#ffb332';
-      if(!up){endFire();resetTracking();if(!state.isHost){lastSync=-Infinity;selfConfirmed=false;}}
+      updateLinks();
+      if(!up&&!localReady){endFire();resetTracking();if(!state.isHost){lastSync=-Infinity;selfConfirmed=false;}}
       else sendMyState();
       refreshTargets();
       if(state.screen==='lobby'){renderLobby();updateEliminatedBannerUI();}
     }
     function stopLink(){
-      link?.close();link=null;connected=false;
+      link?.close();link=null;connected=false;localReady=false;lastLocal=-Infinity;directGroup=false;
     }
     // Wi-Fi Direct Live Status & Discovered Nearby Phones Callbacks from Kotlin!
     window.onYankiDirectStatus = (statusText, connected) => {
+      if(hybrid){directGroup=connected;updateLinks();return;}
       if(internet)return;
       $('lobbyNetInfo').textContent = statusText;
       $('lobbyNetInfo').style.color = connected ? '#4ade80' : '#fbbf24';
@@ -756,7 +785,7 @@
     };
 
     window.onYankiDirectPeers = (jsonStr) => {
-      if(internet)return;
+      if(internet&&!hybrid)return;
       try {
         const list = JSON.parse(jsonStr);
         const box = $('directPeersList');
@@ -836,7 +865,7 @@
       obj.room = state.room;
       obj.from = state.id;
       if(internet){
-        if(connected)link?.send(JSON.stringify({...obj,grid:undefined,plan:undefined}));
+        if(connected||localReady)link?.send(JSON.stringify({...obj,grid:undefined,plan:undefined}));
         return;
       }
       if (nativeBridge && nativeBridge.sendUdp) nativeBridge.sendUdp(JSON.stringify(obj));
@@ -877,7 +906,7 @@
         ban.classList.add('hidden');
         playBtn.disabled = true;
         playBtn.textContent = ended ? win+' · '+state.blueScore+' – '+state.orangeScore :
-          internet&&!connected ? 'BAĞLANIYOR…' : !online() ? 'KURUCU BEKLENİYOR' : pending ? 'BAĞLANTI ONAYI BEKLENİYOR' : 'YENİDEN DOĞUŞ BEKLENİYOR';
+          waitingLink() ? 'BAĞLANIYOR…' : !online() ? 'KURUCU BEKLENİYOR' : pending ? 'BAĞLANTI ONAYI BEKLENİYOR' : 'YENİDEN DOĞUŞ BEKLENİYOR';
         return;
       }
       if (!state.eliminated) {
@@ -920,7 +949,7 @@
     const weapons = new Map(ARSENAL.map(w => [w.id, w]));
     const idOK = id => typeof id === 'string' && /^P[A-Z0-9]{5,16}$/.test(id);
     const cleanName = name => String(name || 'Oyuncu').replace(/[<>&]/g,'').slice(0,14);
-    const online = () => (!internet||connected) && (state.isHost || (!!hostId && received>0 && performance.now() - lastSync < 4000));
+    const online = () => !waitingLink() && (state.isHost || (!!hostId && received>0 && performance.now() - lastSync < 4000));
     let hostId = '', session = '', round = 0, revision = 0, received = 0, lastSync = 0;
     let serial = 0, life = 0, deadline = 0, joining = false;
     let blue = 0, orange = 0, ended = false, previousRoom = '';
@@ -933,7 +962,7 @@
       const el = $('roomStatus');
       const lead = state.isHost ? 'KURUCU' : 'KATILAN';
       let label = '';
-      if(internet&&!connected) label='Sunucu bekleniyor';
+      if(waitingLink()) label='Sunucu bekleniyor';
       else if (state.isHost && hostConflictUntil>now) label = 'İki kurucu var · Bir cihaz ODAYA KATIL seçsin';
       else if (!online()) label = otherGuestUntil>now ? 'İki katılımcı var · Bir cihaz ODA KUR seçsin' :
         'Kurucu aranıyor · Oda kodunu kontrol et';
@@ -1265,13 +1294,13 @@
       const key=JSON.stringify([session,round,life,state.team,shirt,pants,state.settings.mode,threshold(),
         ...[...state.peers.values()].map(p=>[p.id,p.team,p.life,p.alive,p.inCombat,p.shirt,p.pants])]);
       if (key!==rosterKey) {resetTracking();rosterKey=key;}
-      $('netStatus').textContent = internet&&!connected ? 'BAĞLANIYOR…' : !online() ? 'KURUCU BEKLENİYOR' : ended ? 'TUR BİTTİ' :
+      $('netStatus').textContent = waitingLink() ? 'BAĞLANIYOR…' : !online() ? 'KURUCU BEKLENİYOR' : ended ? 'TUR BİTTİ' :
         !state.peers.size ? 'ANTRENMAN' : rosterIssue() ? 'LOBİDE RENKLERİ KONTROL ET' :
         competitive() ? 'ÜST + ALT' : 'OTOMATİK · ÜST';
     }
     function pickActiveEnemyPeer() {
       const lock=state.aimLock;
-      if (!lock || performance.now()-lastResult>300 || lock.key!==rosterKey) return null;
+      if (!lock || performance.now()<motionUntil || performance.now()-lastResult>maxAge() || lock.key!==rosterKey) return null;
       const p=matchedPeer(lock.person.color,lock.person.lower);
       return p && lock.id===p.id && lock.life===p.life ? p : null;
     }
@@ -1375,14 +1404,18 @@
         gotoScreen('combat');
       }
     }
-    window.onYankiUdpPacket = raw => { if(!internet) receiveMatch(raw); };
-    function receiveMatch(raw) {
+    window.onYankiUdpPacket = raw => {
+      if(hybrid) link?.ingest(raw);
+      else if(!internet) receiveMatch(raw);
+    };
+    function receiveMatch(raw,route) {
       if (state.screen==='login') return;
       try {
         const m=JSON.parse(raw);
         if (m.room!==state.room || !idOK(m.from) || m.from===state.id) return;
+        if(route==='local'){lastLocal=performance.now();updateLinks();}
         if (m.protocol!==3) {
-          if (state.screen==='lobby' && !state.peers.size) $('roomStatus').textContent='İki cihaza da YANKI 2.3 kurun.';
+          if (state.screen==='lobby' && !state.peers.size) $('roomStatus').textContent='İki cihaza da YANKI 2.4 kurun.';
           return;
         }
         // Two default hosts must not silently form two different lobbies.
@@ -1427,7 +1460,9 @@
       } catch (error) { console.warn('Oda paketi işlenemedi',error); }
     };
     function heartbeat() {
-      if (state.screen==='login' || (internet&&!connected)) return;
+      if (state.screen==='login' || waitingLink()) return;
+      updateLinks();
+      sensorStatus();
       if (state.isHost) {
         const now=performance.now();
         for (const [id,p] of roster) {
@@ -1654,6 +1689,45 @@
     const arOverlay = $('arOverlayCanvas');
     const ovCtx = arOverlay.getContext('2d');
     let aiDetector = null, detectorWorker = null;
+    let motionUntil=0,gpsWanted=false,gpsFast=false,gpsAt=-Infinity,gpsLabel='',sensorLabel='';
+    let inferenceMean=0;
+    const moving=()=>gpsFast && performance.now()-gpsAt<5000;
+    const maxAge=()=>moving()?215:300;
+    function sensorStatus(){
+      const txt=gpsWanted && performance.now()-gpsAt>5500 && gpsAt!==-Infinity?'GPS aranıyor':gpsLabel;
+      $('gpsToggle').textContent=gpsWanted?(txt||'GPS aranıyor')+' ×':'GPS AÇ';
+      $('gpsToggle').classList.toggle('active',gpsWanted);
+      $('sensorLine').textContent=[sensorLabel,gpsWanted?txt:''].filter(Boolean).join(' · ');
+    }
+    $('gpsToggle').hidden=!nativeBridge?.setGps;
+    $('gpsToggle').onclick=()=>{
+      gpsWanted=!gpsWanted;gpsFast=false;gpsAt=-Infinity;
+      gpsLabel=gpsWanted?'GPS aranıyor':'';
+      nativeBridge?.setGps?.(gpsWanted);
+      sensorStatus();
+    };
+    window.yankiSignal=(kind,speed,metres)=>{
+      const now=performance.now();
+      if(kind==='motion'){
+        if(state.screen!=='combat')return;
+        motionUntil=now+150;
+        resetTracking();
+        $('arStatusPill').textContent='HAREKET · BEKLE';
+        return;
+      }
+      if(['both','single','none'].includes(kind)){
+        sensorLabel=kind==='both'?'İvme + jiroskop':kind==='single'?'Hareket sensörü':'Kamera';
+      } else if(gpsWanted) {
+        gpsFast=false;gpsAt=-Infinity;
+        if(kind==='fix'){
+          gpsAt=now;gpsFast=speed>=22;
+          gpsLabel='GPS · '+(metres>=0?'~'+metres+' m':'başlangıç');
+        }else if(kind==='denied'){
+          gpsWanted=false;gpsLabel='';$('modeNote').textContent='GPS izni kapalı. Oyun GPS olmadan devam ediyor.';
+        }else gpsLabel=({weak:'GPS zayıf',off:'Konum kapalı',unavailable:'GPS yok',seeking:'GPS aranıyor'})[kind]||'GPS';
+      }
+      sensorStatus();
+    };
     let lastVideoTime = -1, lastAnalysis = -Infinity, lastResult = -Infinity;
     let streamVersion = 0, trackingVersion = 0, busy = false, localPatch;
     const threshold = () => [0.7,0.8,0.9].includes(state.settings.aiSens) ? state.settings.aiSens : .8;
@@ -1790,7 +1864,7 @@
 
     async function runHumanDetectionFrame() {
       const time = performance.now();
-      if (document.hidden || busy || state.screen !== 'combat' || !state.camReady ||
+      if (time<motionUntil || document.hidden || busy || state.screen !== 'combat' || !state.camReady ||
           state.aiState !== 'ready' || video.readyState < 2 || video.currentTime === lastVideoTime ||
           time - lastAnalysis < Math.max(profile()[4],detectorWorker ? 0 : 320,Math.min(480,analysisMs*1.25))) return;
       const version = trackingVersion;
@@ -1802,7 +1876,7 @@
       try {
         let result;
         if (detectorWorker) {
-          const scale = Math.min(1, profile()[3] / Math.max(vw, vh));
+          const scale = Math.min(1, (inferenceMean>165?Math.min(profile()[3],480):profile()[3]) / Math.max(vw, vh));
           const frame = await createImageBitmap(video, {
             resizeWidth: Math.round(vw*scale), resizeHeight: Math.round(vh*scale)
           });
@@ -1815,7 +1889,8 @@
         }
         if (version !== trackingVersion) return;
         analysisMs = Math.round(performance.now() - time);
-        if (analysisMs > 300) { clearDetection(); return; }
+        inferenceMean=inferenceMean?inferenceMean*.8+analysisMs*.2:analysisMs;
+        if (analysisMs > maxAge()) { clearDetection(); return; }
         lastResult = time;
         showDetections(result, vw, vh);
       } catch (e) {
@@ -1966,7 +2041,7 @@
       vib(20);
 
       if (state.camReady && state.aiState === 'ready') {
-        if (state.aimLock && now-lastResult<=300) {
+        if (state.aimLock && now>=motionUntil && now-lastResult<=maxAge()) {
           const target=pickActiveEnemyPeer();
           if (target && !stillMatches(state.aimLock)) { resetTracking();return; }
           if (target) {
@@ -2018,6 +2093,11 @@
         stopRearCamera();
         state.ads = false;
       }
+      if((name==='combat')!==(state.screen==='combat')){
+        motionUntil=0; sensorLabel='';
+        nativeBridge?.setPlaying?.(name==='combat');
+        sensorStatus();
+      }
       state.screen = name;
       ['Login','Lobby','Armory','Combat'].forEach(s => $('scr'+s).classList.toggle('hidden', s.toLowerCase() !== name));
       if (name === 'lobby') {
@@ -2048,7 +2128,7 @@
 
     function setRole(isHost) {
       state.isHost = isHost;
-      if(internet) showTransport(true);
+      if(internet) showTransport(true,hybrid);
       $('btnRoleHost').className = 'team-btn' + (isHost ? ' host-on' : '');
       $('btnRoleJoin').className = 'team-btn' + (!isHost ? ' blue-on' : '');
     }
@@ -2057,7 +2137,7 @@
 
     if(relay){
       hostInvite=relay.code();
-      showTransport(localStorage.getItem('yanki_transport')!=='lan');
+      showTransport(true,true);
     }
     $('btnEnterLobby').onclick = () => {
       if(internet){
@@ -2068,8 +2148,9 @@
         }
       }
       stopLink();
-      nativeBridge?.setLocalPlay?.(!internet);
-      $('directPeersBar').hidden=$('btnDirectAuto').hidden=$('openScan').hidden=internet;
+      nativeBridge?.setLocalPlay?.(!internet||hybrid);
+      $('openScan').hidden=internet;
+      $('directPeersBar').hidden=$('btnDirectAuto').hidden=internet&&!hybrid;
       $('inviteStrip').hidden=!internet;
       $('inviteCode').textContent=internet?relay.format(invite):'';
       $('lobbyNetInfo').textContent=internet?'İnternet bağlantısı kuruluyor…':'Wi-Fi Direct · Yerel bağlantı';
@@ -2080,10 +2161,13 @@
       openSession();
       localStorage.setItem('yanki_user', state.user);
       if(!internet)localStorage.setItem('yanki_room', state.room);
-      $('lblRoom').textContent = internet?'ONLINE':state.room;
+      $('lblRoom').textContent = hybrid?'HİBRİT':internet?'ONLINE':state.room;
       gotoScreen('lobby');
       refreshTargets();
-      if(internet)link=relay.connect(invite,receiveMatch,netChange);
+      if(internet)link=relay.connect(invite,receiveMatch,netChange,hybrid&&nativeBridge?.sendUdp?{
+        started(){localReady=true;netChange(connected,'');},
+        send(line){nativeBridge.sendUdp(line);}
+      }:null);
     };
 
     function renderLobby() {
@@ -2170,9 +2254,10 @@
 
     $('btnBackLogin').onclick = () => {
       joining=false; stopRearCamera(); stopLink();
+      gpsWanted=false;gpsLabel='';gpsAt=-Infinity;gpsFast=false;nativeBridge?.setGps?.(false);sensorStatus();
       nativeBridge?.setLocalPlay?.(false);
       gotoScreen('login');
-      if(internet){hostInvite=relay.code();showTransport(true);}
+      if(internet){hostInvite=relay.code();showTransport(true,hybrid);}
     };
     $('btnOpenArmory').onclick = () => gotoScreen('armory');
     $('btnPlayAR').onclick = rejoinCombatNow;
@@ -2308,7 +2393,7 @@
       }
 
       if (state.screen === 'combat') {
-        if (state.aiPeople.length && performance.now() - lastResult > 300) clearDetection(true);
+        if (state.aiPeople.length && performance.now() - lastResult > maxAge()) clearDetection(true);
         if (state.firing && state.wep.auto) fireWeapon(performance.now(), true);
         state.recoil = Math.max(0, state.recoil - dt * 7.2);
         state.flash = Math.max(0, state.flash - dt * 24);
