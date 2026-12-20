@@ -25,6 +25,7 @@ jobs:
           node --check android-app/app/src/main/assets/detector-worker.js
           node tests/perf.cjs
           node tests/network.cjs
+          node --experimental-global-webcrypto tests/coach-test.mjs
           node --experimental-global-webcrypto tests/relaytest.cjs
 
       - name: Vendor Three.js & MediaPipe AI Human Detector offline inside Android assets

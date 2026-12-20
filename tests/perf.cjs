@@ -83,6 +83,13 @@ async function tests(){
   await new Promise(setImmediate);assert.equal(sent,2);
   stopRearCamera();detectorWorker.onmessage(response);await pending;
   assert.equal(state.aimLock,null);assert.equal(state.aiPeople.length,0);
+  freshMetrics();statsStart=0;lastT=clock;
+  for(let i=0;i<90;i++){clock+=50;samplePerformance(clock);lastT=clock;}
+  assert.ok(pixels<1);assert.equal(report().fps,20);
+  assert.deepEqual(Object.keys(report()).sort(),['analysis','fps','motion','quality','seconds','stalls']);
+  for(let i=0;i<500;i++){clock+=20;samplePerformance(clock);lastT=clock;}
+  assert.equal(pixels,1);
+  console.log('PASS: adaptive rendering, recovery, numeric telemetry');
   console.log('PASS: audio reuse, stall, release, reload, sizing, frame backlog, stale results');
 }
 vm.runInNewContext(source+'\n('+tests.toString()+')()',ctx)

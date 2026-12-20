@@ -34,6 +34,14 @@ const server=http.createServer((req,res)=>{
     await page.click('#btnCombatMenu');await page.waitForSelector('#scrLobby');
     await page.setViewportSize({width:1152,height:720});
     await save('tablet');
+    await page.click('#reviewLobby');
+    await page.waitForSelector('#coachPanel');
+    await save('metrics');
+    await page.click('#coachClose');
+    const api='https://wpdktslokvltfvzffifn.supabase.co/functions/v1/yanki-coach';
+    const probe=await page.request.post(api,{headers:{'x-yanki-access':'invalid-test-only'},data:{}});
+    if(probe.status()!==401 || (await probe.json()).error!=='auth')throw Error('API rejection failed: '+probe.status());
+    console.log('PASS: deployed YANKI endpoint rejected invalid access before model call');
     const photos=['person','room','sofa'].map(name=>'data:image/jpeg;base64,'+
       fs.readFileSync(process.env.RUNNER_TEMP+'/'+name+'.jpg').toString('base64'));
     const samples=await page.evaluate(async photos=>{

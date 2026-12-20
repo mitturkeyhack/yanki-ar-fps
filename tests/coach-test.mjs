@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+const source=readFileSync(existsSync('coach.js')?'coach.js':'supabase/functions/yanki-coach/coach.js');
+const {coach}=await import('data:text/javascript;base64,'+source.toString('base64'));
+const secret=randomBytes(32).toString('hex');
+const env={YANKI_GEMINI_API_KEY:'only-for-test',YANKI_ACCESS_CODE:secret};
+globalThis.Deno={env:{get:k=>env[k]}};
+let calls=0;
+globalThis.fetch=async(url,opts)=>{
+ calls++;assert.equal(opts.headers['x-goog-api-key'],env.YANKI_GEMINI_API_KEY);
+ assert.ok(!opts.body.includes(secret));return Response.json({candidates:[{content:{parts:[{text:'Dengeli'}]}}]});
+};
+const data={quality:'eco',fps:30,analysis:120,stalls:1,seconds:25,motion:3};
+const run=(obj,pass=secret)=>coach(new Request('https://example.invalid',{method:'POST',headers:{'x-yanki-access':pass},body:JSON.stringify(obj)}));
+assert.equal((await run(data,'fake')).status,401);
+assert.equal((await run(data,randomBytes(32).toString('hex'))).status,401);
+assert.equal((await run({...data,room:'no'})).status,400);
+assert.equal((await run({...data,fps:-1})).status,400);
+assert.equal(calls,0);
+delete env.YANKI_GEMINI_API_KEY;
+assert.equal((await run(data)).status,503);
+env.YANKI_GEMINI_API_KEY='only-for-test';
+assert.deepEqual(await (await run(data)).json(),{tip:'Dengeli'});
+assert.equal((await run(data)).status,429);assert.equal(calls,1);
+console.log('PASS: server authorization, numeric allowlist, mock Gemini response and cooldown');
