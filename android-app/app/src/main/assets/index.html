@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI Sync 2.4</title>
+  <title>YANKI Sync 2.5</title>
   <style>
     :root {
       --bg: #070a10;
@@ -279,11 +279,35 @@
     #coachPanel p,#roundPerf{font-size:12px;line-height:1.45;margin:8px 0;color:#cfd9e4}
     #coachPanel .field{gap:3px;margin-top:6px}
     #coachPanel #coachTip{color:#ffca68}
+    html.arLive,html.arLive body,.arLive #scrCombat{background:transparent!important}
+    .arLive #camVideo{display:none}
+    #arenaTools{position:absolute;top:47px;left:50%;transform:translateX(-50%);display:flex;gap:4px;z-index:22}
+    #arenaTools button{font-size:10px;padding:7px 9px;white-space:nowrap}
+    #arMap{position:absolute;left:10px;bottom:67px;z-index:21;width:clamp(126px,19vw,207px);border:1px solid #47d3c899;border-radius:10px}
+    #arMap.big{width:min(67vw,93vh);left:50%;top:50%;bottom:auto;transform:translate(-50%,-50%);z-index:27}
+    #damageCard{position:absolute;left:50%;top:61%;transform:translateX(-50%);z-index:19;background:#07101cde;color:#ffbe58;font-size:14px;font-weight:900;pointer-events:none;padding:6px 11px;border-radius:7px}
+    #feedBox{max-height:30vh;overflow:hidden}
+    #liveRules{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:10px;z-index:15;color:#ffca7b;background:#050c16ba;border-radius:6px;padding:4px 7px;pointer-events:none}
+    #arenaInfo{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#010812d9}
+    #arenaInfo>div{max-width:min(490px,93vw);max-height:90vh;overflow:auto;padding:17px;touch-action:pan-y}
+    #arenaInfo p{font-size:13px;line-height:1.45;margin:10px 0;color:#dbe6f3}
+    #arenaInfo button,#mapChoice{font-size:11px;padding:7px 11px}
+    #mapChoice.on{color:#66edcb;border-color:#48cea9}
+    #armDamage{font-size:11px;color:#ffe0a1;margin-top:4px}
+    @media(max-width:820px){#mapChoice{font-size:10px;padding:6px}#liveRules{bottom:6px;font-size:9px}#arMap{bottom:61px}#arenaTools{top:42px}}
   </style>
 </head>
 <body>
 
   <!-- ===================== 1. KULLANICI ADI, TAKIM & ODA ROLÜ GİRİŞİ ===================== -->
+  <div id="arenaInfo" class="hidden"><div class="glass">
+    <h3>Ortak 3B harita · Deneysel</h3>
+    <p>Herkes zeminde 1–5 metre aralıklı aynı iki noktayı seçsin. Maça girince zemini yavaşça tara. Nişangâhı önce A, sonra B üzerine getirip üstteki düğmeye dokun.</p>
+    <p>Odada cihazının göreli konumu, yönü ve yaklaşık yüzey yükseklikleri paylaşılır. Diğer takım da görür. Kamera görüntüsü ve GPS koordinatları paylaşılmaz.</p>
+    <p>Haritaya dokunarak büyüt. Çizgiler kayarsa yeniden hizala. 3B izleme açılamazsa standart kamera kullanılır.</p>
+    <button class="btn btn-ghost" id="mapNo">KAPALI TUT</button>
+    <button class="btn btn-gold" id="mapYes">3B PAYLAŞIMI AÇ</button>
+  </div></div>
   <div id="scanPanel" class="hidden">
     <div class="glass scan-grid">
       <canvas id="mapCanvas" width="288" height="288"></canvas>
@@ -326,7 +350,7 @@
             </svg>
           </div>
           <div>
-            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.4</span></div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.5</span></div>
             <div class="mono" style="font-size:10px;color:#94a3b8;">TAKIM ÇATIŞMASI　 /　 1v1 – 4v4</div>
           </div>
         </div>
@@ -418,6 +442,8 @@
         <select id="quality" aria-label="Cihaz performansı">
           <option value="eco">Ekonomik</option><option value="balanced" selected>Dengeli</option><option value="high">Yüksek</option>
         </select>
+        <button id="mapChoice" class="btn btn-ghost">3B HARİTA</button>
+        <input type="checkbox" id="useArena" hidden>
         <button id="gpsToggle" class="btn btn-ghost" style="font-size:10px;padding:5px 8px">GPS AÇ</button>
         <button id="openScan" class="btn btn-ghost" style="font-size:11px;padding:4px 10px">ALAN TARA</button>
       </div>
@@ -503,17 +529,16 @@
         </div>
 
         <div class="field">
-          <label>Başlangıç Canı (HP)</label>
-          <select id="cfgMaxHp">
-            <option value="50">50 HP (Hardcore)</option>
-            <option value="100" selected>100 HP (Standart)</option>
-            <option value="150">150 HP (Zırhlı)</option>
-            <option value="200">200 HP (Tank)</option>
-          </select>
+          <label>Başlangıç canı · 1–1000 HP</label>
+          <input type="number" id="cfgMaxHp" value="100" min="1" max="1000" step="1" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label>Mermi hasarı · 0 = Silaha göre</label>
+          <input type="number" id="cfgShot" value="0" min="0" max="500" step="1" inputmode="numeric">
         </div>
 
         <div class="field">
-          <label>Silah Hasar Çarpanı</label>
+          <label>Silah çarpanı · Otomatik hasar</label>
           <select id="cfgDmgMult">
             <option value="0.5">0.5× (Uzun Çatışma)</option>
             <option value="1" selected>1.0× (Normal)</option>
@@ -525,7 +550,7 @@
         <div class="field">
           <label>Kafa Vuruşu (Headshot)</label>
           <select id="cfgHsMult">
-            <option value="1.5">1.5× Hasar</option>
+            <option value="1">1× Normal</option><option value="1.5">1.5× Hasar</option>
             <option value="2" selected>2.0× Hasar (Önerilen)</option>
             <option value="3">3.0× Tek Atış Kafa</option>
           </select>
@@ -573,7 +598,8 @@
       <div class="arm-mid">
         <div class="stat-card glass">
           <div class="mono" style="font-size:10px;color:#fb923c;font-weight:800;" id="armCat">TAARRUZ · 30 MERMİ</div>
-          <div class="stat-row">Hasar <div class="stat-bar"><div id="bDmg" class="stat-fill" style="width:74%"></div></div></div>
+          <div id="armDamage"></div>
+        <div class="stat-row">Hasar <div class="stat-bar"><div id="bDmg" class="stat-fill" style="width:74%"></div></div></div>
           <div class="stat-row">Atış Hızı <div class="stat-bar"><div id="bRpm" class="stat-fill" style="width:82%"></div></div></div>
           <div class="stat-row">Kontrol <div class="stat-bar"><div id="bCtrl" class="stat-fill" style="width:74%"></div></div></div>
           <div class="stat-row">Menzil <div class="stat-bar"><div id="bRng" class="stat-fill" style="width:78%"></div></div></div>
@@ -591,6 +617,10 @@
       <video id="camVideo" autoplay playsinline muted></video>
       <canvas id="arOverlayCanvas"></canvas>
       <canvas id="combatCanvas"></canvas>
+      <div id="arenaTools" class="hidden"><button class="btn btn-gold" id="markFloor">Zemini tara</button><button class="btn btn-ghost" id="exitArena">3B KAPAT</button></div>
+      <canvas id="arMap" width="440" height="308" class="hidden" aria-label="Ortak haritayı büyüt"></canvas>
+      <div class="mono hidden" id="damageCard"></div>
+      <div class="mono" id="liveRules"></div>
 
       <!-- Visceral Red Blood Vignette + Low HP Heartbeat + 360° Directional Hit Arc -->
       <div id="bloodVignette"></div>
@@ -648,7 +678,7 @@
       <div class="hud-bl">
         <div class="hp-card glass">
           <span style="color:#fb923c;font-weight:900;font-size:20px;">+</span>
-          <span id="lblHp" class="mono" style="font-size:22px;font-weight:900;width:44px;">100</span>
+          <span id="lblHp" class="mono" style="font-size:17px;font-weight:900;white-space:nowrap;">100</span>
           <div class="hp-track"><div id="barHp" class="hp-fill"></div></div>
         </div>
       </div>
@@ -728,7 +758,7 @@
         deathMode: 'exit',      // 'exit' (oyundan çık & tekrar bağlan) | 'respawn'
         rejoinPolicy: 'delay5', // 'instant' | 'delay5' | 'delay10' | 'off'
         maxHp: 100,
-        dmgMult: 1.0,
+        dmgMult: 1.0, shotHp:0,
         hsMult: 2.0,
         mode:'free', aiSens: 0.8,
       },
@@ -963,6 +993,24 @@
       if (nativeBridge && nativeBridge.sendUdp) nativeBridge.sendUdp(JSON.stringify(obj));
     }
 
+    function damageFor(w,hs=false){
+      const cfg=state.settings;
+      const base=cfg.shotHp || w.dmg*cfg.dmgMult;
+      return Math.max(1,Math.round(base*(hs&&!competitive()?cfg.hsMult:1)));
+    }
+    function updateNumbers(){
+      const body=damageFor(state.wep);
+      $('liveRules').textContent=state.wep.name+' · '+body+' HP / mermi';
+      $('armDamage').textContent='Gövde '+body+' HP'+(competitive()?'':' · Kafa '+damageFor(state.wep,true)+' HP')+
+        ' · '+Math.ceil(state.settings.maxHp/body)+' isabet';
+    }
+    function showDamage(value,hp,incoming){
+      const box=$('damageCard');
+      box.textContent=(incoming?'ALDIN ':'VERDİN ')+'−'+value+' HP · '+hp+' KALDI';
+      box.style.color=incoming?'#ff8a80':'#ffce67';
+      box.classList.remove('hidden');clearTimeout(box._hide);
+      box._hide=setTimeout(()=>box.classList.add('hidden'),1150);
+    }
     function updateRulesSummaryUI() {
       const s = state.settings;
       const deathTxt = s.deathMode === 'exit' ? 'Ölünce Oyundan Çık' : 'Maçta Yeniden Doğ';
@@ -972,7 +1020,10 @@
       $('cfgDeathMode').value = s.deathMode;
       $('cfgRejoin').value = s.rejoinPolicy;
       $('cfgMaxHp').value = String(s.maxHp);
+      $('cfgShot').value=String(s.shotHp);
+      updateNumbers();
       $('cfgDmgMult').value = String(s.dmgMult);
+      $('cfgDmgMult').disabled=!state.isHost||s.shotHp>0;
       $('cfgHsMult').value = String(s.hsMult);
       $('cfgAiSens').value = String(s.aiSens);
       $('cfgRejoin').disabled = (!state.isHost) || (s.deathMode !== 'exit');
@@ -1246,6 +1297,7 @@
     function openSession() {
       const key = [state.room,state.id,state.isHost].join('/');
       if (previousRoom === key && (state.isHost || online())) return;
+      hitLog=[];lastShown=0;tracks.clear();trackSeq.clear();
       previousRoom = key;
       freshMetrics();previousReport=null;
       draftGrid=myGrid=sharedGrid='';
@@ -1271,6 +1323,7 @@
     }
     function newHostRound() {
       if (!state.isHost) return;
+      hitLog=[];lastShown=0;tracks.clear();
       round++;
       blue = orange = deadline = 0;
       ended = false;
@@ -1282,6 +1335,7 @@
       return ended;
     }
     // A compact complete snapshot repairs missing packets on the next heartbeat.
+    let hitLog=[],lastShown=0;
     function publish(hit = null) {
       if (!state.isHost || !session) return;
       const now = performance.now();
@@ -1293,7 +1347,9 @@
           p.hp ? 0 : Math.max(0, Math.ceil(p.unlock-now)),p.auto,p.id===state.id || now-p.ack<4000,p.shirt,p.kills,p.deaths,p.pants]);
       }
       const plan=hit ? undefined : unionGrids(rows.map(r=>roster.get(r[0]).grid));
-      const packet = {plan,kind:'SYNC2',session,round,rev:++revision,rows,blue,orange,hit,
+      if(hit)hitLog.push([revision+1,hit.by,hit.to,hit.damage,hit.hs,hit.remaining,now]);
+      hitLog=hitLog.filter(row=>now-row[6]<1600).slice(-12);
+      const packet = {events:hitLog.map(row=>row.slice(0,6)),plan,kind:'SYNC2',session,round,rev:++revision,rows,blue,orange,hit,
         seconds:ended ? 0 : deadline ? Math.ceil((deadline-now)/1000) : 240,
         settings:state.settings,waiting:!deadline && !ended && rows.length===1};
       snapshots.set(packet.rev,now);
@@ -1372,8 +1428,7 @@
       p.lastShot = m.num;
       const w = weapons.get(p.weapon);
       const hs = m.headshot === true;
-      const damage = Math.min(victim.hp, Math.max(1,Math.round(w.dmg * state.settings.dmgMult *
-        (hs ? state.settings.hsMult : 1))));
+      const damage=Math.min(victim.hp,damageFor(w,hs));
       victim.hp -= damage;
       if (!victim.hp) {
         p.kills++; victim.deaths++;
@@ -1381,7 +1436,7 @@
         victim.auto = state.settings.deathMode==='respawn';
         victim.unlock = now + (victim.auto ? 3000 : 2100 + 1000*getRejoinCooldownSec());
       }
-      publish({by:p.id,to:victim.id,damage,hs});
+      publish({by:p.id,to:victim.id,damage,hs,remaining:victim.hp});
     }
     function refreshTargets() {
       const key=JSON.stringify([session,round,life,state.team,shirt,pants,state.settings.mode,threshold(),
@@ -1409,6 +1464,7 @@
       if (!me || !m.rows.some(r=>r[0]===hostId)) return;
       const firstSync = !received || !online();
       selfConfirmed = me[9]!==false;
+      if(m.round!==round){lastShown=0;tracks.clear();}
       const changedRound = m.round!==round, changedLife = me[5]!==life;
       const wasAlive = state.alive;
       received=m.rev;
@@ -1435,6 +1491,7 @@
       state.rejoinUnlockAt=Date.now()+me[7];
       if (state.team!==me[2]) setTeam(me[2]);
       if (changedRound || changedLife) {
+        $('damageCard').classList.add('hidden');
         resetEquipment();
         state.eliminatedBy='';
         if (changedRound) { joining=false;freshMetrics();closeReview(); }
@@ -1453,14 +1510,26 @@
         $('roundResult').classList.remove('hidden');
       }
       refreshTargets();
-      const hit=m.hit;
-      if (hit && state.screen==='combat') {
-        if (hit.to===state.id) damageFeedback(hit.damage,state.peers.get(hit.by)?.user||'Rakip',hit.hs);
-        if (hit.by===state.id) {
-          const target=state.peers.get(hit.to);
-          if (target) {
-            showHitMarker(hit.hs);
-            pushFeed(target.user+' · '+target.id.slice(-3)+' −'+hit.damage+' · '+target.hp+' HP'+(target.alive?'':' · ELENDİ'),'orange');
+      let hit=m.hit;
+      const events=Array.isArray(m.events)?m.events.slice(-12):hit?[[m.rev,hit.by,hit.to,hit.damage,hit.hs,hit.remaining]]:[];
+      for(const row of events){
+        if(!Array.isArray(row))continue;
+        const [seq,by,to,damage,hs,remaining]=row;
+        if(!Number.isSafeInteger(seq)||seq<=lastShown||seq>m.rev||!idOK(by)||!idOK(to)||
+          !Number.isInteger(damage)||damage<1||damage>1000)continue;
+        lastShown=seq;
+        if(state.screen!=='combat'||firstSync)continue;
+        if(to===state.id){
+          hit={by,to,damage,hs};
+          damageFeedback(damage,state.peers.get(by)?.user||'Rakip',hs);
+          showDamage(damage,remaining??state.hp,true);
+        }
+        if(by===state.id){
+          const target=state.peers.get(to);
+          if(target){
+            const left=remaining??target.hp;
+            showHitMarker(hs);showDamage(damage,left,false);
+            pushFeed(target.user+' · '+to.slice(-3)+' −'+damage+' · '+left+' HP'+(left?'':' · ELENDİ'),'orange');
           }
         }
       }
@@ -1509,9 +1578,10 @@
         if (m.room!==state.room || !idOK(m.from) || m.from===state.id) return;
         if(route==='local'){lastLocal=performance.now();updateLinks();}
         if (m.protocol!==3) {
-          if (state.screen==='lobby' && !state.peers.size) $('roomStatus').textContent='İki cihaza da YANKI 2.4 kurun.';
+          if (state.screen==='lobby' && !state.peers.size) $('roomStatus').textContent='İki cihaza da YANKI 2.5 kurun.';
           return;
         }
+        if(m.kind==='POSE1'){acceptPose(m);return;}
         // Two default hosts must not silently form two different lobbies.
         // Only empty, pre-match lobbies can yield. Ignore stale invitations
         // after the guest has been accepted into a room.
@@ -1779,6 +1849,172 @@
     // =========================================================================
     // 5. LIVE REAR CAMERA + OFFLINE MEDIAPIPE AI REAL HUMAN DETECTOR
     // =========================================================================
+    // Floor-relative position sharing. No GPS coordinates or camera pixels in packets.
+    let arenaLive=false,arenaToken=0,arFrameAt=0,arStarted=0,arFetch=false;
+    let arSource=null,arContext=null,ownPose=null,surfaceMap='',lastSent=0,poseSerial=0;
+    let mapLarge=false,arStep='',lastAr=0,lastMapPaint=0;
+    const tracks=new Map(),trackSeq=new Map();
+    const validPose=v=>Array.isArray(v)&&v.length===5&&v.every(Number.isSafeInteger)&&
+      Math.abs(v[0])<=5000&&Math.abs(v[2])<=5000&&v[1]>=-100&&v[1]<=500&&Math.abs(v[3])<=315&&v[4]>=70&&v[4]<=550;
+    const validCloud=bits=>typeof bits==='string'&&/^[0-9a]{576}$/.test(bits);
+    const aligned=(u,v)=>validPose(u)&&validPose(v)&&Math.abs(u[4]-v[4])<=Math.max(18,u[4]*.12);
+    function broadcastPose(cloud=false){
+      if(!online()||!session||!round||state.screen!=='combat')return;
+      sendUdp({kind:'POSE1',session,round,life,num:++poseSerial,xyz:ownPose,
+        surface:cloud&&ownPose&&validCloud(surfaceMap)?surfaceMap:undefined});
+    }
+    function acceptPose(m){
+      const peer=state.peers.get(m.from),now=performance.now();
+      if(!arenaLive||!online()||!peer?.inCombat||!peer.alive||peer.life!==m.life||m.session!==session||
+         m.round!==round||!Number.isSafeInteger(m.num)||m.num<1||m.num<=(trackSeq.get(m.from)||0))return;
+      if(m.xyz!==null&&!validPose(m.xyz))return;
+      trackSeq.set(m.from,m.num);
+      if(!m.xyz){tracks.delete(m.from);return}
+      const prev=tracks.get(m.from);
+      const surface=validCloud(m.surface)?m.surface:prev?.surface||'';
+      tracks.set(m.from,{v:m.xyz,life:m.life,at:now,surface});
+    }
+    function clearPose(){
+      const had=ownPose;
+      ownPose=null;surfaceMap='';
+      if(had)broadcastPose();
+    }
+    function displayArena(on){
+      document.documentElement?.classList.toggle('arLive',on);
+      $('arenaTools').classList.toggle('hidden',!on);
+      $('arMap').classList.toggle('hidden',!on);
+    }
+    function endArena(){
+      if(!arenaLive)return;
+      clearPose();tracks.clear();arenaLive=false;
+      nativeBridge?.arena?.(0,++arenaToken);
+      displayArena(false);arStep='';arSource=arContext=null;
+      state.camReady=false;arFrameAt=0;resetTracking();
+      mapLarge=false;$('arMap').classList.remove('big');
+    }
+    function failArena(){
+      if(!arenaLive)return;
+      endArena();
+      optArena(false);
+      pushFeed('3B izleme açılamadı · Standart kamera','orange');
+      setTimeout(()=>{if(state.screen==='combat'&&!arenaLive&&!document.hidden)startRearCamera()},500);
+    }
+    window.arPaused=()=>{if(arenaLive){endArena();if(state.screen==='combat')gotoScreen('lobby')}};
+    function beginArena(){
+      arenaLive=true;arStarted=performance.now();lastAr=arStarted;arFrameAt=0;
+      arSource=document.createElement('canvas');
+      arContext=arSource.getContext('2d',{willReadFrequently:true});
+      arStep='init';displayArena(true);
+      $('markFloor').textContent='Zemini yavaşça tara';
+      $('markFloor').disabled=true;
+      nativeBridge.arena(1,++arenaToken);
+    }
+    $('markFloor').onclick=()=>{
+      if(!arenaLive)return;
+      if(arStep==='p'){clearPose();nativeBridge.arena(3,arenaToken);}
+      else nativeBridge.arena(2,arenaToken);
+    };
+    $('exitArena').onclick=()=>{
+      if(!arenaLive)return;
+      endArena();optArena(false);
+      setTimeout(()=>{if(state.screen==='combat'&&!arenaLive&&!document.hidden)startRearCamera()},500);
+    };
+    $('arMap').onclick=()=>{mapLarge=!mapLarge;$('arMap').classList.toggle('big',mapLarge);endFire();};
+    window.arSignal=(token,text)=>{
+      if(!arenaLive||token!==arenaToken||state.screen!=='combat')return;
+      const parts=text.split(','),kind=parts.shift();
+      if(kind==='fallback')return failArena();
+      const now=performance.now();lastAr=now;
+      if(kind==='p'){
+        const v=parts.slice(0,5).map(Number);
+        if(!validPose(v)){clearPose();return;}
+        ownPose=v;
+        const cloud=validCloud(parts[5]);
+        if(cloud)surfaceMap=parts[5];
+        if(state.alive&&(cloud||now-lastSent>=145)){lastSent=now;broadcastPose(cloud);}
+      } else clearPose();
+      if(arStep===kind)return;
+      arStep=kind;
+      $('markFloor').disabled=kind==='lost';
+      $('markFloor').textContent=({lost:'Zemini tara · İzleme bekleniyor',first:'A · İlk noktayı işaretle',second:'B · İkinci noktayı işaretle',floor:'Zemin bulunamadı · Tekrar dene',apart:'B · Aynı zeminde 1–5 m seç',p:'Yeniden hizala'})[kind]||'Zemini tara';
+    };
+    async function pullArenaFrame(){
+      if(!arenaLive||arFetch||document.hidden||state.screen!=='combat')return;
+      const token=arenaToken,now=performance.now();
+      if(now-(arFrameAt||arStarted)>(arFrameAt?2400:9000))return failArena();
+      if(ownPose&&now-lastAr>800){clearPose();arStep='lost';$('markFloor').textContent='Takip bekleniyor';}
+      arFetch=true;
+      try{
+        const response=await fetch('/ar-input',{cache:'no-store',credentials:'omit',redirect:'error'});
+        const buf=await response.arrayBuffer();
+        if(!arenaLive||token!==arenaToken||buf.byteLength<8||performance.now()-now>175)return;
+        const head=new DataView(buf),w=head.getInt32(0,true),h=head.getInt32(4,true);
+        if(w<1||h<1||w>512||h>512||buf.byteLength!==8+w*h*4)return;
+        if(arSource.width!==w||arSource.height!==h){arSource.width=w;arSource.height=h}
+        arContext.putImageData(new ImageData(new Uint8ClampedArray(buf,8),w,h),0,0);
+        arFrameAt=now;
+        if(!state.camReady){state.camReady=true;initHumanAI()}
+      }catch{}finally{arFetch=false;}
+    }
+    setInterval(pullArenaFrame,85);
+    // Orthographic, elevated view. Coordinates in centimetres, height cells in 25 cm bands.
+    function drawArena(now){
+      if(!arenaLive||now-lastMapPaint<115)return;
+      lastMapPaint=now;
+      const c=$('arMap').getContext('2d'),all=[],clouds=[];
+      let rejected=0;
+      if(ownPose){
+        all.push([ownPose,'SEN','#ffffff']);clouds.push(surfaceMap);
+        for(const [id,data] of tracks){
+          const p=state.peers.get(id);
+          if(now-data.at>950||!p?.inCombat||!p.alive||p.life!==data.life){tracks.delete(id);continue;}
+          if(!aligned(ownPose,data.v)){rejected++;continue;}
+          all.push([data.v,p.user.slice(0,8)+' · '+id.slice(-3),p.team==='blue'?'#4bd9ff':'#ff963b']);
+          clouds.push(data.surface);
+        }
+      }
+      c.fillStyle='#06111df5';c.fillRect(0,0,440,308);
+      const radius=Math.max(600,...all.map(([v])=>Math.max(Math.abs(v[0]),Math.abs(v[2]))+80));
+      const k=176/radius;
+      const proj=(x,y,z)=>[220+(x*.82+z*.31)*k,173+(x*.19-z*.43-y*.74)*k];
+      function line(a,b,col,n=1){
+        c.strokeStyle=col;c.lineWidth=n;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();
+      }
+      for(let i=-6;i<=6;i++){
+        line(proj(-radius,0,i*radius/6),proj(radius,0,i*radius/6),i?'#1d3448':'#43718d');
+        line(proj(i*radius/6,0,-radius),proj(i*radius/6,0,radius),i?'#1d3448':'#43718d');
+      }
+      for(let i=0;i<576;i++){
+        let n=0;
+        for(const g of clouds)if(g)n=Math.max(n,parseInt(g[i],16));
+        if(!n)continue;
+        const x=i%24*50-575,z=575-Math.floor(i/24)*50;
+        line(proj(x,0,z),proj(x,n*25,z),'#457f9399',Math.max(2,28*k));
+        line(proj(x-14,n*25,z),proj(x+14,n*25,z),'#7ad4ce',3);
+      }
+      if(ownPose)line(proj(0,0,0),proj(0,0,ownPose[4]),'#ecb54f',4);
+      c.font='bold 16px sans-serif';
+      for(const [[x,y,z,r],name,col] of all){
+        const base=proj(x,0,z),tip=proj(x,y,z);
+        line(base,tip,col,4);line(tip,proj(x+70*Math.sin(r/100),y,z+70*Math.cos(r/100)),col,4);
+        c.fillStyle=col;c.beginPath();c.arc(...tip,7,0,7);c.fill();
+        c.fillText(name,Math.max(4,Math.min(340,tip[0]-20)),Math.max(48,tip[1]-12));
+      }
+      c.fillStyle='#e7f4ff';c.font='bold 20px sans-serif';
+      c.fillText('3B   /   '+(ownPose?all.length+' CİHAZ':'HİZALAMA'),12,26);
+      c.fillStyle='#ffc56d';c.font='bold 16px sans-serif';
+      c.fillText(rejected?'A–B farkı · '+rejected+' cihaz gizli':ownPose?'Yükseklik '+(ownPose[1]/100).toFixed(1)+' m · yaklaşık':'A ve B her cihazda aynı olmalı',12,299);
+    }
+
+    function optArena(value){
+      $('useArena').checked=value;
+      $('mapChoice').classList.toggle('on',value);
+      $('mapChoice').textContent=value?'3B AÇIK':'3B HARİTA';
+      $('arenaInfo').classList.add('hidden');
+    }
+    $('mapChoice').onclick=()=>$('arenaInfo').classList.remove('hidden');
+    $('mapNo').onclick=()=>optArena(false);
+    $('mapYes').onclick=()=>optArena(true);
     const video = $('camVideo');
     const arOverlay = $('arOverlayCanvas');
     const ovCtx = arOverlay.getContext('2d');
@@ -1899,6 +2135,8 @@
     }
 
     async function startRearCamera() {
+      if($('useArena').checked && nativeBridge?.arena){beginArena();return;}
+      if($('useArena').checked){optArena(false);pushFeed('3B yalnızca Android ARCore cihazlarında çalışır.','orange');}
       if (state.camReady && state.camStream) {
         initHumanAI();
         return;
@@ -1928,6 +2166,7 @@
     }
 
     function stopRearCamera() {
+      endArena();
       streamVersion++;
       if (state.camStream) {
         state.camStream.getTracks().forEach(t => t.stop());
@@ -1959,35 +2198,37 @@
 
     async function runHumanDetectionFrame() {
       const time = performance.now();
+      const input=arenaLive?arSource:video;
+      const stamp=arenaLive?arFrameAt:video.currentTime;
       if (time<motionUntil || document.hidden || busy || state.screen !== 'combat' || !state.camReady ||
-          state.aiState !== 'ready' || video.readyState < 2 || video.currentTime === lastVideoTime ||
+          state.aiState !== 'ready' || (arenaLive ? (!input||time-arFrameAt>170) : video.readyState < 2) || stamp === lastVideoTime ||
           time - lastAnalysis < Math.max(profile()[4],detectorWorker ? 0 : 320,Math.min(480,analysisMs*1.25))) return;
       const version = trackingVersion;
-      let vw = video.videoWidth, vh = video.videoHeight;
+      let vw = arenaLive?input.width:video.videoWidth, vh = arenaLive?input.height:video.videoHeight;
       if (!vw || !vh) return;
-      lastVideoTime = video.currentTime;
+      lastVideoTime = stamp;
       lastAnalysis = time;
       busy = true;
       try {
         let result;
         if (detectorWorker) {
           const scale = Math.min(1, (inferenceMean>165?Math.min(profile()[3],480):profile()[3]) / Math.max(vw, vh));
-          const frame = await createImageBitmap(video, {
+          const frame = await createImageBitmap(input, {
             resizeWidth: Math.round(vw*scale), resizeHeight: Math.round(vh*scale)
           });
           if (version !== trackingVersion) { frame.close(); return; }
           vw = frame.width; vh = frame.height;
           result = await detectInWorker(detectorWorker, frame, time);
         } else {
-          const raw=aiDetector.detectForVideo(video,time);
-          result=YankiPose.analyze(raw.landmarks,video,threshold(),localPatch);
+          const raw=aiDetector.detectForVideo(input,time);
+          result=YankiPose.analyze(raw.landmarks,input,threshold(),localPatch);
         }
         if (version !== trackingVersion) return;
         analysisMs = Math.round(performance.now() - time);
         measure.detected++;measure.analysis+=analysisMs;
         inferenceMean=inferenceMean?inferenceMean*.8+analysisMs*.2:analysisMs;
-        if (analysisMs > maxAge()) { clearDetection(); return; }
-        lastResult = time;
+        if (analysisMs+(arenaLive?time-stamp:0) > maxAge()) { clearDetection(); return; }
+        lastResult = arenaLive?stamp:time;
         showDetections(result, vw, vh);
       } catch (e) {
         clearDetection();
@@ -2085,10 +2326,11 @@
     function updateCombatHud() {
       const maxHp = Math.max(1, state.settings.maxHp);
       const pct = Math.max(0, Math.min(100, (state.hp / maxHp) * 100));
-      $('lblHp').textContent = Math.max(0, Math.round(state.hp));
+      $('lblHp').textContent = Math.max(0,Math.round(state.hp))+'/'+maxHp;
       $('barHp').style.width = pct + '%';
       $('barHp').style.background = pct <= 35 ? 'linear-gradient(90deg,#dc2626,#f87171)' : 'linear-gradient(90deg,#fff,#fdba74)';
       $('lowHpPulse').style.display = state.hp > 0 && pct <= 35 ? 'block' : 'none';
+      updateNumbers();
       $('lblMag').textContent = state.mag;
       $('lblRes').textContent = state.res;
       $('scBlue').textContent = String(state.blueScore).padStart(2, '0');
@@ -2110,19 +2352,20 @@
 
     let shotPatch;
     function stillMatches(lock) {
-      if (!lock?.person.points || video.readyState<2 || !video.videoWidth || video.paused) return false;
+      if (!lock?.person.points || (arenaLive?(!arSource||performance.now()-arFrameAt>165):(video.readyState<2 || !video.videoWidth || video.paused))) return false;
       try {
         if (!shotPatch) {
           const canvas=document.createElement('canvas');
           canvas.width=8;canvas.height=12;
           shotPatch=canvas.getContext('2d',{willReadFrequently:true});
         }
-        const d=YankiPose.describe(lock.person.points,video,threshold(),shotPatch);
+        const d=YankiPose.describe(lock.person.points,arenaLive?arSource:video,threshold(),shotPatch);
         return d && consensus(d.upper,4)===lock.person.color &&
           (!competitive() || consensus(d.lower,2)===lock.person.lower);
       } catch { return false; }
     }
     function fireWeapon(now, continuing = false) {
+      if (arenaLive && (!state.camReady || mapLarge))return;
       if (state.screen !== 'combat' || document.hidden || ended || now < state.nextShotAt) return;
       if (!state.alive || state.hp <= 0 || state.reloadT >= 0) return;
       if (state.mag <= 0) { startReload(); return; }
@@ -2151,8 +2394,8 @@
         const st = state.simTarget;
         if (st.respawn <= 0 && Math.hypot(0.5 - st.x, 0.5 - st.y) < 0.12) {
           showHitMarker(false);
-          const dmg = Math.round(state.wep.dmg * state.settings.dmgMult);
-          st.hp -= dmg;
+          const dmg=Math.min(st.hp,damageFor(state.wep));
+          st.hp-=dmg;showDamage(dmg,st.hp,false);
           if (st.hp <= 0) {
             st.respawn = 2.5;
             // Local training never alters the room score.
@@ -2205,8 +2448,9 @@
         renderLobby();
         sendMyState();
       }
-      if (name === 'armory') { sendMyState(); refreshArmoryModel(); }
+      if (name === 'armory') { updateNumbers(); sendMyState(); refreshArmoryModel(); }
       if (name === 'combat') {
+        state.simTarget.hp=state.settings.maxHp;$('damageCard').classList.add('hidden');
         refreshTargets();
         startRearCamera();
         loadCombatWeapon();
@@ -2304,9 +2548,10 @@
     function openSettingsModal() {
       updateRulesSummaryUI();
       const editable = state.isHost;
-      ['cfgDeathMode','cfgRejoin','cfgMaxHp','cfgDmgMult','cfgHsMult','cfgAiSens'].forEach(id => {
+      ['cfgDeathMode','cfgRejoin','cfgMaxHp','cfgShot','cfgDmgMult','cfgHsMult','cfgAiSens'].forEach(id => {
         $(id).disabled = !editable;
       });
+      $('cfgShot').oninput();
       if (editable) $('cfgRejoin').disabled = $('cfgDeathMode').value !== 'exit';
       $('btnModalSave').classList.toggle('hidden', !editable);
       $('btnModalNewRound').classList.toggle('hidden', !editable);
@@ -2316,6 +2561,7 @@
       $('settingsModal').classList.remove('hidden');
     }
 
+    $('cfgShot').oninput=()=>{ $('cfgDmgMult').disabled=!state.isHost||Number($('cfgShot').value)>0; };
     $('cfgDeathMode').onchange = () => {
       if (state.isHost) $('cfgRejoin').disabled = $('cfgDeathMode').value !== 'exit';
     };
@@ -2325,15 +2571,20 @@
 
     $('btnModalSave').onclick = () => {
       if (!state.isHost) return;
+      for(const id of ['cfgMaxHp','cfgShot']){
+        const input=$(id);
+        if(!input.value || (input.reportValidity && !input.reportValidity())){input.focus?.();return;}
+      }
       const oldMax = state.settings.maxHp;
+      state.settings.shotHp=Math.min(500,Math.max(0,Math.round(Number($('cfgShot').value)||0)));
       state.settings.deathMode = $('cfgDeathMode').value;
       state.settings.rejoinPolicy = $('cfgRejoin').value;
-      state.settings.maxHp = Number($('cfgMaxHp').value) || 100;
+      state.settings.maxHp = Math.min(1000,Math.max(1,Math.round(Number($('cfgMaxHp').value)||100)));
       state.settings.dmgMult = Number($('cfgDmgMult').value) || 1.0;
       state.settings.hsMult = Number($('cfgHsMult').value) || 2.0;
       state.settings.aiSens = Number($('cfgAiSens').value) || 0.8;
       for (const p of roster.values()) {
-        p.hp = p.hp===oldMax ? state.settings.maxHp : Math.min(p.hp,state.settings.maxHp);
+        p.hp = oldMax===state.settings.maxHp || !p.hp ? p.hp : Math.max(1,Math.round(p.hp*state.settings.maxHp/oldMax));
       }
       updateRulesSummaryUI();
       updateEliminatedBannerUI();
@@ -2350,7 +2601,7 @@
     $('btnHostNewRound').onclick = triggerHostNewRound;
 
     $('btnBackLogin').onclick = () => {
-      joining=false; stopRearCamera(); stopLink();
+      optArena(false);joining=false; stopRearCamera(); stopLink();
       gpsWanted=false;gpsLabel='';gpsAt=-Infinity;gpsFast=false;nativeBridge?.setGps?.(false);sensorStatus();
       nativeBridge?.setLocalPlay?.(false);
       gotoScreen('login');
@@ -2369,7 +2620,7 @@
     const strip = $('armStrip');
     function selectWeapon(w) {
       ammo.set(state.wep.id,{mag:state.mag,res:state.res});
-      state.wep = w;
+      state.wep = w;updateNumbers();
       const saved = ammo.get(w.id);
       state.mag = saved?.mag ?? w.mag;
       state.res = saved?.res ?? w.res;
@@ -2420,7 +2671,7 @@
     window.addEventListener('blur', endFire);
     window.addEventListener('resize', resetTracking);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { hideScan(); endFire(); resetTracking(); statsStart = 0; }
+      if (document.hidden) { if(arenaLive)window.arPaused();hideScan(); endFire(); resetTracking(); statsStart = 0; }
     });
     $('btnAds').onclick = () => { state.ads = !state.ads; $('crosshair').style.opacity = state.ads ? '0.35' : '1'; $('btnAds').classList.toggle('btn-gold', state.ads); };
     $('btnReload').onclick = startReload;
@@ -2532,7 +2783,8 @@
         if (arOverlay.height !== oh) arOverlay.height = oh;
         ovCtx.clearRect(0, 0, ow, oh);
 
-        if (!state.camReady) {
+        if (arenaLive)drawArena(now);
+        if (!state.camReady && !arenaLive) {
           const sky = ovCtx.createLinearGradient(0, 0, 0, oh * 0.56);
           sky.addColorStop(0, '#2a5687'); sky.addColorStop(1, '#dac8a9');
           ovCtx.fillStyle = sky; ovCtx.fillRect(0, 0, ow, oh * 0.56);
@@ -2540,7 +2792,7 @@
           gnd.addColorStop(0, '#b59e7d'); gnd.addColorStop(1, '#3b3228');
           ovCtx.fillStyle = gnd; ovCtx.fillRect(0, oh * 0.55, ow, oh * 0.45);
           const st = state.simTarget;
-          if (st.respawn > 0) { st.respawn -= dt; if (st.respawn <= 0) st.hp = 100; }
+          if (st.respawn > 0) { st.respawn -= dt; if (st.respawn <= 0) st.hp = state.settings.maxHp; }
           else {
             st.x += st.vx * dt; if (st.x < 0.26 || st.x > 0.74) st.vx = -st.vx;
             const sx = st.x * ow, sy = st.y * oh;

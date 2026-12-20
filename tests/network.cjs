@@ -27,6 +27,9 @@ function client(id,team,host=false){
     startRearCamera=()=>{};loadCombatWeapon=()=>{};refreshArmoryModel=()=>{};
     ({state,ui:$,setTeam,openSession,gotoScreen,heartbeat,sendMyState,request,selectWeapon,ARSENAL,
       rejoinCombatNow,newHostRound,pickActiveEnemyPeer,fireWeapon,
+      tracks,aligned,damageFor,
+      go3d(value=true){arenaLive=value;},
+      send3d(v,grid){ownPose=v;surfaceMap=grid;broadcastPose(true);},
       signal:window.yankiSignal,unionGrids,swap(rgb){live.upper=Array(4).fill(rgb)},
       see(rgb,lower=[20,20,20],extra=[],uncertain=false){
         state.camReady=true;state.aiState='ready';lastResult=performance.now();
@@ -222,3 +225,33 @@ time+=210;bluePlayer.see([110,110,110]);assert.equal(bluePlayer.state.aimLock,nu
 assert.equal(bluePlayer.unionGrids(['1'.repeat(144),'4'.repeat(144),'bad']),'5'.repeat(144));
 assert.equal(bluePlayer.unionGrids(['bad']),'');
 console.log('PASS: duplicate shirts, two-frame consensus, team and uncertain colors, room grid union');
+
+const owner=all.find(p=>p.state.isHost);
+owner.ui('btnOpenSettings').onclick();
+owner.ui('cfgMaxHp').value='150';owner.ui('cfgShot').value='25';
+owner.ui('btnModalSave').onclick();drain();
+for(const p of all){
+  assert.equal(p.state.settings.maxHp,150);
+  assert.equal(p.damageFor(p.ARSENAL[1]),25);
+  assert.equal(p.damageFor(p.ARSENAL[2],true),25);
+  p.go3d();
+}
+assert.equal(redPlayer.state.hp,99);
+const v=[-130,142,85,22,200];
+redPlayer.send3d(v,'4'.repeat(576));const previous=JSON.stringify(queue[0]);drain();
+assert.deepEqual([...bluePlayer.tracks.get(redPlayer.state.id).v],v);
+assert.equal(bluePlayer.tracks.get(redPlayer.state.id).surface.length,576);
+assert.ok(bluePlayer.aligned(v,[100,160,70,40,207]));
+assert.ok(!bluePlayer.aligned(v,[100,160,70,40,302]));
+redPlayer.send3d(null,'');drain();
+bluePlayer.receive(previous);
+assert.equal(bluePlayer.tracks.size,0);
+redPlayer.send3d([NaN,10,55,55,201],'');drain();assert.equal(bluePlayer.tracks.size,0);
+bluePlayer.go3d(false);redPlayer.go3d(false);owner.heartbeat();drain();
+for(let i=0;i<4;i++){
+ time+=150;bluePlayer.aim(red);bluePlayer.fireWeapon(time);drain();
+}
+assert.equal(redPlayer.state.hp,0);
+assert.match(bluePlayer.ui('damageCard').textContent,/−24 HP · 0/);
+assert.match(redPlayer.ui('damageCard').textContent,/−24 HP · 0/);
+console.log('PASS: 3D room, invalid and reordered poses, alignment, shared HP and damage, capped last hit');

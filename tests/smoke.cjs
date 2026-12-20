@@ -28,9 +28,13 @@ const server=http.createServer((req,res)=>{
     await page.click('#rankMode');
     await save('lobby');
     await page.click('#freeMode');
+    await page.click('#btnOpenSettings');
+    await page.fill('#cfgMaxHp','175');await page.fill('#cfgShot','23');
+    await save('rules');await page.click('#btnModalSave');
     await page.click('#openScan');await page.click('#closeScan');
     await page.click('#btnOpenArmory');await page.waitForTimeout(1200);await save('armory');
     await page.click('#btnEquipAndFight');await page.waitForTimeout(2200);await save('combat');
+    if(!(await page.locator('#liveRules').innerText()).includes('23 HP'))throw Error('Damage setting not applied');
     await page.click('#btnCombatMenu');await page.waitForSelector('#scrLobby');
     await page.setViewportSize({width:1152,height:720});
     await save('tablet');
@@ -140,6 +144,27 @@ const server=http.createServer((req,res)=>{
     }
     await Promise.all(duo.map(t=>t.close()));
     }
+    const ar=await browser.newPage({viewport:{width:800,height:360}});
+    ar.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
+    await ar.addInitScript(()=>{
+      window.YankiNative={sendUdp(){},vibrate(){},arena(cmd,token){
+        if(cmd===1)window.arSignal(token,'first');
+        if(cmd===2){
+          const cloud=Array.from({length:576},(_,i)=>(i%24===4||i>=120&&i<138)?'5':'0').join('');
+          window.arSignal(token,'p,100,145,10,30,200,'+cloud);
+        }
+      }};
+    });
+    await ar.route('**/ar-input',r=>{
+      const image=Buffer.alloc(8+320*180*4,120);image.writeUInt32LE(320);image.writeUInt32LE(180,4);
+      return r.fulfill({body:image,contentType:'application/octet-stream'});
+    });
+    await ar.goto(page.url());await ar.waitForSelector('.wep-tile',{state:'attached'});
+    for (const id of ['lanMode','btnEnterLobby','mapChoice','mapYes','btnPlayAR','markFloor','arMap'])await ar.click('#'+id);
+    await ar.waitForTimeout(500);
+    await ar.screenshot({path:process.env.RUNNER_TEMP+'/sync-stage/map.jpg',quality:85});
+    await ar.click('#arMap');await ar.click('#btnCombatMenu');await ar.close();
+    console.log('PASS: simulated AR frame, calibration, live map and camera teardown');
     await testRooms([]);
     await testRooms(null);
   }finally{await browser.close()}

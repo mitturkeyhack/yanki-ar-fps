@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         enableImmersiveFullscreen()
 
         webView = WebView(this)
+        webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         setContentView(webView)
 
         val assetLoader = WebViewAssetLoader.Builder()
@@ -131,6 +132,11 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 request: WebResourceRequest
             ): WebResourceResponse? {
+                if(request.url.scheme=="https" && request.url.host=="appassets.androidplatform.net" && request.url.path=="/ar-input") {
+                    val data=live?.takeFrame()?:ByteArray(0)
+                    return WebResourceResponse("application/octet-stream",null,200,"OK",
+                        mapOf("Cache-Control" to "no-store","Cross-Origin-Resource-Policy" to "same-origin"),data.inputStream())
+                }
                 val resp = assetLoader.shouldInterceptRequest(request.url) ?: return null
                 val path = request.url.path?.lowercase() ?: ""
                 val mime = when {
@@ -720,12 +726,22 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
+    @Volatile private var live:LiveArena?=null
+    private fun stopArena(){
+        val old=live
+        live=null
+        old?.stop()
+    }
     private var scan: RoomScan? = null
     private fun stopScan() {
         scan?.stop()
         scan = null
     }
     override fun onPause() {
+        if(live!=null){
+            stopArena()
+            webView.evaluateJavascript("window.arPaused && window.arPaused()",null)
+        }
         stopScan()
         foreground=false
         sensors()
@@ -733,6 +749,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class YankiNativeBridge {
+        @JavascriptInterface
+        fun arena(command:Int,token:Int){
+            runOnUiThread {
+                when(command){
+                    0->stopArena()
+                    1->{
+                        stopArena();stopScan()
+                        if(!running||!foreground||!playing)return@runOnUiThread
+                        lateinit var next:LiveArena
+                        next=LiveArena(this@MainActivity,webView.parent as android.view.ViewGroup){data->
+                            if(live===next) webView.evaluateJavascript("window.arSignal && window.arSignal($token,"+JSONObject.quote(data)+")",null)
+                        }
+                        live=next
+                        next.start()
+                    }
+                    2->live?.command(1)
+                    3->live?.command(2)
+                }
+            }
+        }
+
         @JavascriptInterface
         fun setPlaying(value:Boolean) {
             runOnUiThread { playing=value; sensors() }
