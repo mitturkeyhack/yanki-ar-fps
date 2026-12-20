@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private val p2pServerWriters = CopyOnWriteArrayList<BufferedWriter>()
     @Volatile private var p2pConnected = false
     @Volatile private var p2pIsOwner = false
+    @Volatile private var localPlay=false
     @Volatile private var autoConnectWanted = false
     @Volatile private var p2pStatusText = "Wi-Fi Direct Hazır"
 
@@ -175,6 +176,7 @@ class MainActivity : AppCompatActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             list.add(Manifest.permission.CAMERA)
         }
+        if (!localPlay) return list
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
                 list.add(Manifest.permission.NEARBY_WIFI_DEVICES)
@@ -196,7 +198,7 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == REQ_PERMS) {
             if (!running) {
                 bootAppAndNetworking()
-            } else {
+            } else if (localPlay && hasP2pPermission()) {
                 if (p2pManager == null) initWifiDirect() else discoverWifiDirectPeers(autoConnectWanted)
             }
         }
@@ -205,8 +207,7 @@ class MainActivity : AppCompatActivity() {
     private fun bootAppAndNetworking() {
         running = true
         webView.loadUrl(APP_URL)
-        startWifiUdpArena()
-        initWifiDirect()
+
     }
 
     private fun enableImmersiveFullscreen() {
@@ -312,6 +313,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("MissingPermission")
     private fun discoverWifiDirectPeers(autoPair: Boolean) {
+        if (!localPlay) return
         if (!hasP2pPermission()) {
             pushDirectStatus("Yakın Cihaz izni isteniyor...", false)
             val perms = buildRequiredPermissions()
@@ -354,7 +356,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (running) checkExistingGroup()
+        if (running && localPlay) checkExistingGroup()
     }
 
     @SuppressLint("MissingPermission")
@@ -537,7 +539,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun deliverPacketToWeb(msg: String) {
-        if (!webLoaded) return
+        if (!localPlay || !webLoaded) return
         val quoted = JSONObject.quote(msg)
         runOnUiThread {
             webView.evaluateJavascript("window.onYankiUdpPacket && window.onYankiUdpPacket($quoted);", null)
@@ -618,6 +620,35 @@ class MainActivity : AppCompatActivity() {
 
     inner class YankiNativeBridge {
         @JavascriptInterface
+        fun copyInvite(text: String) {
+            if (!Regex("[A-Z2-9-]{23}").matches(text)) return
+            runOnUiThread {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("YANKI", text))
+            }
+        }
+        @JavascriptInterface
+        fun setLocalPlay(enabled: Boolean) {
+            runOnUiThread {
+                localPlay=enabled
+                if (enabled) {
+                    if (udpSocket==null) startWifiUdpArena()
+                    if (p2pManager==null) initWifiDirect() else discoverWifiDirectPeers(false)
+                } else {
+                    autoConnectWanted=false
+                    try { p2pReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
+                    p2pReceiver=null
+                    closeP2pSockets()
+                    p2pManager=null
+                    p2pChannel=null
+                    try { udpSocket?.close() } catch (_: Exception) {}
+                    udpSocket=null
+                    try { if (multicastLock?.isHeld==true) multicastLock?.release() } catch (_: Exception) {}
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun roomScan(enable: Boolean) {
             runOnUiThread {
                 stopScan()
@@ -634,6 +665,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun sendUdp(jsonPayload: String) {
+            if (!localPlay) return
             val clean = jsonPayload.replace("\n", " ")
             ioExecutor.execute {
                 // 1) Send over Wi-Fi Direct TCP Relay (100% reliable without router!)

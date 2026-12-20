@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YANKI Sync 2.2</title>
+  <title>YANKI Sync 2.3</title>
   <style>
     :root {
       --bg: #070a10;
@@ -249,6 +249,17 @@
       .wep-tile{padding:6px;min-width:74px}
       #btnEquipAndFight{bottom:75px}
     }
+    #transport{display:flex;gap:5px;align-items:center}
+    #transport button{font-size:11px;padding:7px 10px}
+    #transport .on{background:#ffad32;color:#08101c;border-color:#ffad32}
+    #ipPill{display:none}
+    #inviteStrip{display:flex;align-items:center;justify-content:center;gap:14px;padding:4px 8px;margin-top:4px}
+    #inviteStrip[hidden],#directPeersBar[hidden],#openScan[hidden],#btnDirectAuto[hidden]{display:none!important}
+    #inviteCode{font:700 15px monospace;color:#ffbf58;letter-spacing:1px}
+    #joinHint{grid-column:1/-1;color:#ffcc83;font-size:11px;text-align:center}
+    #inpRoom{font-size:clamp(11px,1.75vw,15px);width:100%;min-width:0}
+    #inpRoom[readonly]{color:#ffca77}
+    @media(max-width:680px){#inviteCode{font-size:12px}#transport button{font-size:10px;padding:6px}}
   </style>
 </head>
 <body>
@@ -284,9 +295,13 @@
             </svg>
           </div>
           <div>
-            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.2</span></div>
+            <div style="font-size:18px;font-weight:900;letter-spacing:.16em;"><strong>YANKI</strong> <span style="font-size:11px;color:#ffbd49;">SYNC 2.3</span></div>
             <div class="mono" style="font-size:10px;color:#94a3b8;">TAKIM ÇATIŞMASI　 /　 1v1 – 4v4</div>
           </div>
+        </div>
+        <div id="transport">
+          <button id="internetMode" class="btn btn-ghost">İNTERNET</button>
+          <button id="lanMode" class="btn btn-ghost">WI-FI DIRECT</button>
         </div>
         <div id="ipPill" class="mono" style="font-size:11px;color:#4ade80;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);padding:5px 10px;border-radius:8px;">
           WI-FI DIRECT HAZIR
@@ -299,8 +314,8 @@
       </div>
 
       <div class="field">
-        <label>Oda Kodu</label>
-        <input id="inpRoom" type="text" maxlength="8" class="mono" value="4826" />
+        <label id="roomLabel">Oda Kodu</label>
+        <input id="inpRoom" spellcheck="false" autocomplete="off" autocapitalize="characters" type="text" maxlength="8" class="mono" value="4826" />
       </div>
 
       <div class="field">
@@ -319,6 +334,7 @@
         </div>
       </div>
 
+      <div id="joinHint"></div>
       <button id="btnEnterLobby" class="btn btn-gold" style="grid-column:1 / -1;padding:13px;font-size:14px;">
         LOBİYE GİR ▶
       </button>
@@ -352,6 +368,10 @@
         </div>
       </div>
 
+      <div class="glass" id="inviteStrip" hidden>
+        <span id="inviteCode"></span>
+        <button id="copyInvite" class="btn btn-ghost" style="font-size:10px;padding:4px 10px">KODU KOPYALA</button>
+      </div>
       <!-- Nearby Wi-Fi Direct Discovered Phones Strip -->
       <div id="directPeersBar" class="glass strip-bar">
         <span class="mono" style="color:#fb923c;font-weight:800;white-space:nowrap;">YAKIN CİHAZLAR:</span>
@@ -622,6 +642,8 @@
     </div>
   </section>
 
+  <script src="./vendor/mqtt.min.js"></script>
+  <script src="./internet.js"></script>
   <script src="./pose-check.js"></script>
   <script type="module">
     import * as THREE from './vendor/three.module.min.js';
@@ -686,14 +708,55 @@
     $('inpUser').value = state.user;
     $('inpRoom').value = state.room;
 
+    const relay=window.YankiInternet;
+    let internet=false,link=null,connected=false,invite='',hostInvite='',guestInvite='';
+    function showTransport(wan) {
+      internet=wan;
+      $('internetMode').classList.toggle('on',wan);
+      $('lanMode').classList.toggle('on',!wan);
+      const input=$('inpRoom');
+      input.readOnly=wan && state.isHost;
+      input.maxLength=wan?32:8;
+      input.placeholder=wan?'Davet kodunu yapıştır':'4826';
+      input.value=wan ? (state.isHost?relay.format(hostInvite):guestInvite) : (localStorage.getItem('yanki_room')||'4826');
+      $('roomLabel').textContent=wan?(state.isHost?'Davet kodun':'Davet kodu'):'Oda kodu';
+      $('joinHint').textContent=wan ? (state.isHost?'Lobide kodu kopyala ve sadece oyuncularla paylaş.':'Kurucunun kodunu gir. Aynı Wi-Fi ağı gerekmez.') :
+        'İnternetsiz oyun · İki cihazda da Wi-Fi açık olmalı.';
+    }
+    $('internetMode').onclick=()=>showTransport(true);
+    $('lanMode').onclick=()=>showTransport(false);
+    $('inpRoom').oninput=()=>{ if(internet&&!state.isHost) guestInvite=$('inpRoom').value; };
+    $('copyInvite').onclick=async()=>{
+      const text=relay.format(invite);
+      try {
+        if(nativeBridge?.copyInvite) nativeBridge.copyInvite(text);
+        else await navigator.clipboard.writeText(text);
+        $('copyInvite').textContent='KOPYALANDI';
+      } catch { $('copyInvite').textContent='KODU ELLE GİR'; }
+      setTimeout(()=>$('copyInvite').textContent='KODU KOPYALA',1800);
+    };
+    function netChange(up,msg){
+      connected=up;
+      $('lobbyNetInfo').textContent=msg;
+      $('lobbyNetInfo').style.color=up?'#4ade80':'#ffb332';
+      if(!up){endFire();resetTracking();if(!state.isHost){lastSync=-Infinity;selfConfirmed=false;}}
+      else sendMyState();
+      refreshTargets();
+      if(state.screen==='lobby'){renderLobby();updateEliminatedBannerUI();}
+    }
+    function stopLink(){
+      link?.close();link=null;connected=false;
+    }
     // Wi-Fi Direct Live Status & Discovered Nearby Phones Callbacks from Kotlin!
     window.onYankiDirectStatus = (statusText, connected) => {
+      if(internet)return;
       $('lobbyNetInfo').textContent = statusText;
       $('lobbyNetInfo').style.color = connected ? '#4ade80' : '#fbbf24';
       $('ipPill').textContent = connected ? 'WI-FI DIRECT BAĞLI' : statusText;
     };
 
     window.onYankiDirectPeers = (jsonStr) => {
+      if(internet)return;
       try {
         const list = JSON.parse(jsonStr);
         const box = $('directPeersList');
@@ -772,6 +835,10 @@
       obj.protocol = 3;
       obj.room = state.room;
       obj.from = state.id;
+      if(internet){
+        if(connected)link?.send(JSON.stringify({...obj,grid:undefined,plan:undefined}));
+        return;
+      }
       if (nativeBridge && nativeBridge.sendUdp) nativeBridge.sendUdp(JSON.stringify(obj));
     }
 
@@ -810,7 +877,7 @@
         ban.classList.add('hidden');
         playBtn.disabled = true;
         playBtn.textContent = ended ? win+' · '+state.blueScore+' – '+state.orangeScore :
-          !online() ? 'KURUCU BEKLENİYOR' : pending ? 'BAĞLANTI ONAYI BEKLENİYOR' : 'YENİDEN DOĞUŞ BEKLENİYOR';
+          internet&&!connected ? 'BAĞLANIYOR…' : !online() ? 'KURUCU BEKLENİYOR' : pending ? 'BAĞLANTI ONAYI BEKLENİYOR' : 'YENİDEN DOĞUŞ BEKLENİYOR';
         return;
       }
       if (!state.eliminated) {
@@ -853,7 +920,7 @@
     const weapons = new Map(ARSENAL.map(w => [w.id, w]));
     const idOK = id => typeof id === 'string' && /^P[A-Z0-9]{5,16}$/.test(id);
     const cleanName = name => String(name || 'Oyuncu').replace(/[<>&]/g,'').slice(0,14);
-    const online = () => state.isHost || (!!hostId && received>0 && performance.now() - lastSync < 4000);
+    const online = () => (!internet||connected) && (state.isHost || (!!hostId && received>0 && performance.now() - lastSync < 4000));
     let hostId = '', session = '', round = 0, revision = 0, received = 0, lastSync = 0;
     let serial = 0, life = 0, deadline = 0, joining = false;
     let blue = 0, orange = 0, ended = false, previousRoom = '';
@@ -866,7 +933,8 @@
       const el = $('roomStatus');
       const lead = state.isHost ? 'KURUCU' : 'KATILAN';
       let label = '';
-      if (state.isHost && hostConflictUntil>now) label = 'İki kurucu var · Bir cihaz ODAYA KATIL seçsin';
+      if(internet&&!connected) label='Sunucu bekleniyor';
+      else if (state.isHost && hostConflictUntil>now) label = 'İki kurucu var · Bir cihaz ODAYA KATIL seçsin';
       else if (!online()) label = otherGuestUntil>now ? 'İki katılımcı var · Bir cihaz ODA KUR seçsin' :
         'Kurucu aranıyor · Oda kodunu kontrol et';
       else if (waiting) label = 'Yanıt bekleniyor · '+waiting+' cihaz';
@@ -1197,7 +1265,7 @@
       const key=JSON.stringify([session,round,life,state.team,shirt,pants,state.settings.mode,threshold(),
         ...[...state.peers.values()].map(p=>[p.id,p.team,p.life,p.alive,p.inCombat,p.shirt,p.pants])]);
       if (key!==rosterKey) {resetTracking();rosterKey=key;}
-      $('netStatus').textContent = !online() ? 'KURUCU BEKLENİYOR' : ended ? 'TUR BİTTİ' :
+      $('netStatus').textContent = internet&&!connected ? 'BAĞLANIYOR…' : !online() ? 'KURUCU BEKLENİYOR' : ended ? 'TUR BİTTİ' :
         !state.peers.size ? 'ANTRENMAN' : rosterIssue() ? 'LOBİDE RENKLERİ KONTROL ET' :
         competitive() ? 'ÜST + ALT' : 'OTOMATİK · ÜST';
     }
@@ -1307,13 +1375,14 @@
         gotoScreen('combat');
       }
     }
-    window.onYankiUdpPacket = raw => {
+    window.onYankiUdpPacket = raw => { if(!internet) receiveMatch(raw); };
+    function receiveMatch(raw) {
       if (state.screen==='login') return;
       try {
         const m=JSON.parse(raw);
         if (m.room!==state.room || !idOK(m.from) || m.from===state.id) return;
         if (m.protocol!==3) {
-          if (state.screen==='lobby' && !state.peers.size) $('roomStatus').textContent='İki cihaza da YANKI 2.2 kurun.';
+          if (state.screen==='lobby' && !state.peers.size) $('roomStatus').textContent='İki cihaza da YANKI 2.3 kurun.';
           return;
         }
         // Two default hosts must not silently form two different lobbies.
@@ -1358,7 +1427,7 @@
       } catch (error) { console.warn('Oda paketi işlenemedi',error); }
     };
     function heartbeat() {
-      if (state.screen==='login') return;
+      if (state.screen==='login' || (internet&&!connected)) return;
       if (state.isHost) {
         const now=performance.now();
         for (const [id,p] of roster) {
@@ -1979,21 +2048,42 @@
 
     function setRole(isHost) {
       state.isHost = isHost;
+      if(internet) showTransport(true);
       $('btnRoleHost').className = 'team-btn' + (isHost ? ' host-on' : '');
       $('btnRoleJoin').className = 'team-btn' + (!isHost ? ' blue-on' : '');
     }
     $('btnRoleHost').onclick = () => setRole(true);
     $('btnRoleJoin').onclick = () => setRole(false);
 
+    if(relay){
+      hostInvite=relay.code();
+      showTransport(localStorage.getItem('yanki_transport')!=='lan');
+    }
     $('btnEnterLobby').onclick = () => {
+      if(internet){
+        invite=state.isHost?hostInvite:relay.normalize($('inpRoom').value);
+        if(!invite){
+          $('joinHint').textContent='Kod 20 karakter olmalı. Kurucunun kodunu kopyala.';
+          return;
+        }
+      }
+      stopLink();
+      nativeBridge?.setLocalPlay?.(!internet);
+      $('directPeersBar').hidden=$('btnDirectAuto').hidden=$('openScan').hidden=internet;
+      $('inviteStrip').hidden=!internet;
+      $('inviteCode').textContent=internet?relay.format(invite):'';
+      $('lobbyNetInfo').textContent=internet?'İnternet bağlantısı kuruluyor…':'Wi-Fi Direct · Yerel bağlantı';
+      localStorage.setItem('yanki_transport',internet?'internet':'lan');
       state.user = cleanName($('inpUser').value.trim());
-      state.room = $('inpRoom').value.trim().toUpperCase() || '4826';
+      state.room = internet?'NET':($('inpRoom').value.trim().toUpperCase() || '4826');
+      previousRoom='';
       openSession();
       localStorage.setItem('yanki_user', state.user);
-      localStorage.setItem('yanki_room', state.room);
-      $('lblRoom').textContent = state.room;
+      if(!internet)localStorage.setItem('yanki_room', state.room);
+      $('lblRoom').textContent = internet?'ONLINE':state.room;
       gotoScreen('lobby');
       refreshTargets();
+      if(internet)link=relay.connect(invite,receiveMatch,netChange);
     };
 
     function renderLobby() {
@@ -2078,7 +2168,12 @@
     $('btnModalNewRound').onclick = triggerHostNewRound;
     $('btnHostNewRound').onclick = triggerHostNewRound;
 
-    $('btnBackLogin').onclick = () => { joining=false; stopRearCamera(); gotoScreen('login'); };
+    $('btnBackLogin').onclick = () => {
+      joining=false; stopRearCamera(); stopLink();
+      nativeBridge?.setLocalPlay?.(false);
+      gotoScreen('login');
+      if(internet){hostInvite=relay.code();showTransport(true);}
+    };
     $('btnOpenArmory').onclick = () => gotoScreen('armory');
     $('btnPlayAR').onclick = rejoinCombatNow;
     $('btnBannerRejoin').onclick = rejoinCombatNow;

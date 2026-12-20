@@ -23,6 +23,7 @@ const server=http.createServer((req,res)=>{
     const save=async name=>page.screenshot({path:process.env.RUNNER_TEMP+'/sync-stage/'+name+'.jpg',quality:76});
     await page.waitForSelector('.wep-tile',{state:'attached',timeout:10000});
     await save('login');
+    await page.click('#lanMode');
     await page.click('#btnEnterLobby');
     await page.click('#rankMode');
     await save('lobby');
@@ -90,5 +91,34 @@ const server=http.createServer((req,res)=>{
     if(counts[0].some(n=>n<1)||counts.slice(1).flat().some(Boolean)||errors.length)
       throw Error('UI or detector failed: '+errors.join(','));
     console.log('PASS: lobby, armory, combat, tablet, pose worker');
+    const duo=await Promise.all([0,1].map(async i=>{
+      const tab=await browser.newPage({viewport:{width:800,height:360}});
+      tab.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
+      tab.on('websocket',ws=>ws.on('socketerror',err=>console.log('Relay error',String(err).slice(0,120))));
+      await tab.goto(page.url());
+      await tab.waitForSelector('.wep-tile',{state:'attached'});
+      await tab.fill('#inpUser','TEST'+i);
+      return tab;
+    }));
+    const [host,guest]=duo;
+    const invite=await host.inputValue('#inpRoom');
+    if(invite.length!==23) throw Error('Invite generation');
+    await guest.click('#btnTeamOrange');await guest.click('#btnRoleJoin');
+    await guest.fill('#inpRoom',invite);
+    await Promise.all(duo.map(t=>t.click('#btnEnterLobby')));
+    await host.selectOption('#shirt','red');await guest.selectOption('#shirt','blue');
+    try {
+      await Promise.all(duo.map(t=>t.waitForFunction(()=>document.querySelector('#roomStatus').textContent.includes('BAĞLI · 2') &&
+        !document.querySelector('#btnPlayAR').disabled,null,{timeout:35000})));
+      console.log('PASS: two separate browser contexts, encrypted internet relay, two-way room and outfits');
+      await host.screenshot({path:process.env.RUNNER_TEMP+'/sync-stage/online.jpg',quality:85});
+      await host.click('#rankMode');
+      await guest.waitForSelector('#pants',{state:'visible',timeout:9000});
+      await Promise.all(duo.map(t=>t.click('#btnBackLogin')));
+      if(errors.length)throw Error('page errors');
+    } catch(err) {
+      for(const t of duo) console.log('Room diagnostics',await t.locator('#roomStatus').innerText(),await t.locator('#lobbyNetInfo').innerText());
+      throw err;
+    }
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());
