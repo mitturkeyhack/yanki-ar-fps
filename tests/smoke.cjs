@@ -3,6 +3,10 @@ const {chromium}=require('playwright-core');
 const fs=require('node:fs'), path=require('node:path'),http=require('node:http');
 const root=path.resolve('android-app/app/src/main/assets');
 const server=http.createServer((req,res)=>{
+  if(req.url.startsWith('/ar-input')){
+    const image=Buffer.alloc(8+320*180*4,120);image.writeUInt32LE(320);image.writeUInt32LE(180,4);
+    res.setHeader('Content-Type','application/octet-stream');res.end(image);return;
+  }
   const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
   if(!file.startsWith(root+'/') || !fs.existsSync(file) || !fs.statSync(file).isFile()){
     res.writeHead(404);return res.end();
@@ -151,16 +155,19 @@ const server=http.createServer((req,res)=>{
         if(cmd===1)window.arSignal(token,'first');
         if(cmd===2){
           const cloud=Array.from({length:576},(_,i)=>(i%24===4||i>=120&&i<138)?'5':'0').join('');
-          window.arSignal(token,'p,100,145,10,30,200,'+cloud);
+          const update=()=>window.arSignal(token,'p,100,145,10,30,200,'+cloud);
+          update();window.timer=setInterval(update,120);
+        } else if(cmd===0){
+          clearInterval(window.timer);
         }
       }};
     });
-    await ar.route('**/ar-input',r=>{
-      const image=Buffer.alloc(8+320*180*4,120);image.writeUInt32LE(320);image.writeUInt32LE(180,4);
-      return r.fulfill({body:image,contentType:'application/octet-stream'});
-    });
     await ar.goto(page.url());await ar.waitForSelector('.wep-tile',{state:'attached'});
-    for (const id of ['lanMode','btnEnterLobby','mapChoice','mapYes','btnPlayAR','markFloor','arMap'])await ar.click('#'+id);
+    for (const id of ['lanMode','btnEnterLobby','mapChoice','mapYes','btnPlayAR','markFloor','arMap']){
+      try{await ar.click('#'+id,{timeout:15000});}
+      catch(e){console.error('AR error',id,await ar.locator('#arStatusPill').textContent(),await ar.locator('#markFloor').textContent(),await ar.locator('#feedBox').textContent());throw e;}
+    }
+    await ar.waitForSelector('#arMap.big',{timeout:4000});
     await ar.waitForTimeout(500);
     await ar.screenshot({path:process.env.RUNNER_TEMP+'/sync-stage/map.jpg',quality:85});
     await ar.click('#arMap');await ar.click('#btnCombatMenu');await ar.close();

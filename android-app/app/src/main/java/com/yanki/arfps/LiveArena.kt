@@ -27,6 +27,7 @@ class LiveArena(private val activity:Activity, private val parent:ViewGroup,
     private var b:Anchor?=null
     private var w=1
     private var h=1
+    private var cameraTexture=0
     private var program=0
     private var pos=0
     private var uv=0
@@ -103,7 +104,8 @@ class LiveArena(private val activity:Activity, private val parent:ViewGroup,
             glTexParameteri(target,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
             glTexParameteri(target,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
             glTexParameteri(target,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
-            session?.setCameraTextureName(ids[0])
+            cameraTexture=ids[0]
+            session?.setCameraTextureName(cameraTexture)
             program=glCreateProgram()
             glAttachShader(program,shader(GL_VERTEX_SHADER,"attribute vec2 p,t;varying vec2 v;void main(){v=t;gl_Position=vec4(p,0.,1.);}"))
             glAttachShader(program,shader(GL_FRAGMENT_SHADER,"#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying vec2 v;uniform samplerExternalOES cam;void main(){gl_FragColor=texture2D(cam,v);}"))
@@ -133,6 +135,7 @@ class LiveArena(private val activity:Activity, private val parent:ViewGroup,
         try{
             val f=session?.update()?:return
             if(f.timestamp==0L)return
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,cameraTexture)
             screen.rewind();tex.rewind()
             f.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,screen,Coordinates2d.TEXTURE_NORMALIZED,tex)
             val now=SystemClock.elapsedRealtime()

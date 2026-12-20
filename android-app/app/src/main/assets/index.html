@@ -998,8 +998,12 @@
       const base=cfg.shotHp || w.dmg*cfg.dmgMult;
       return Math.max(1,Math.round(base*(hs&&!competitive()?cfg.hsMult:1)));
     }
+    let lastNumbers='';
     function updateNumbers(){
       const body=damageFor(state.wep);
+      const key=[state.wep.id,body,damageFor(state.wep,true),state.settings.maxHp,competitive()].join('/');
+      if(lastNumbers===key)return;
+      lastNumbers=key;
       $('liveRules').textContent=state.wep.name+' · '+body+' HP / mermi';
       $('armDamage').textContent='Gövde '+body+' HP'+(competitive()?'':' · Kafa '+damageFor(state.wep,true)+' HP')+
         ' · '+Math.ceil(state.settings.maxHp/body)+' isabet';
@@ -1557,7 +1561,7 @@
       $('lblTime').textContent=String(Math.floor(state.timer/60)).padStart(2,'0')+':'+String(state.timer%60).padStart(2,'0');
       updateCombatHud();
       if (state.screen==='lobby') {
-        if (!state.isHost) updateRulesSummaryUI();
+        if (!state.isHost && document.getElementById('settingsModal').classList.contains?.('hidden')===false)updateRulesSummaryUI();
         renderLobby();
         updateEliminatedBannerUI();
       }
@@ -1850,7 +1854,7 @@
     // 5. LIVE REAR CAMERA + OFFLINE MEDIAPIPE AI REAL HUMAN DETECTOR
     // =========================================================================
     // Floor-relative position sharing. No GPS coordinates or camera pixels in packets.
-    let arenaLive=false,arenaToken=0,arFrameAt=0,arStarted=0,arFetch=false;
+    let arenaLive=false,arenaToken=0,arFrameAt=0,arStarted=0,arDataAt=0,arFetch=false;
     let arSource=null,arContext=null,ownPose=null,surfaceMap='',lastSent=0,poseSerial=0;
     let mapLarge=false,arStep='',lastAr=0,lastMapPaint=0;
     const tracks=new Map(),trackSeq=new Map();
@@ -1901,7 +1905,7 @@
     }
     window.arPaused=()=>{if(arenaLive){endArena();if(state.screen==='combat')gotoScreen('lobby')}};
     function beginArena(){
-      arenaLive=true;arStarted=performance.now();lastAr=arStarted;arFrameAt=0;
+      arenaLive=true;arDataAt=0;arStarted=performance.now();lastAr=arStarted;arFrameAt=0;
       arSource=document.createElement('canvas');
       arContext=arSource.getContext('2d',{willReadFrequently:true});
       arStep='init';displayArena(true);
@@ -1911,7 +1915,7 @@
     }
     $('markFloor').onclick=()=>{
       if(!arenaLive)return;
-      if(arStep==='p'){clearPose();nativeBridge.arena(3,arenaToken);}
+      if(arStep==='p'||arStep==='lost'){clearPose();nativeBridge.arena(3,arenaToken);}
       else nativeBridge.arena(2,arenaToken);
     };
     $('exitArena').onclick=()=>{
@@ -1935,21 +1939,25 @@
       } else clearPose();
       if(arStep===kind)return;
       arStep=kind;
-      $('markFloor').disabled=kind==='lost';
-      $('markFloor').textContent=({lost:'Zemini tara · İzleme bekleniyor',first:'A · İlk noktayı işaretle',second:'B · İkinci noktayı işaretle',floor:'Zemin bulunamadı · Tekrar dene',apart:'B · Aynı zeminde 1–5 m seç',p:'Yeniden hizala'})[kind]||'Zemini tara';
+      $('markFloor').disabled=false;
+      $('markFloor').textContent=({lost:'Takip yok · Hizalamayı sıfırla',first:'A · İlk noktayı işaretle',second:'B · İkinci noktayı işaretle',floor:'Zemin bulunamadı · Tekrar dene',apart:'B · Aynı zeminde 1–5 m seç',p:'Yeniden hizala'})[kind]||'Zemini tara';
     };
     async function pullArenaFrame(){
-      if(!arenaLive||arFetch||document.hidden||state.screen!=='combat')return;
+      if(!arenaLive||document.hidden||state.screen!=='combat')return;
       const token=arenaToken,now=performance.now();
-      if(now-(arFrameAt||arStarted)>(arFrameAt?2400:9000))return failArena();
+      if(now-(arDataAt||arStarted)>(arDataAt?5000:11000))return failArena();
+      if(arFrameAt && now-arFrameAt>450){clearDetection();$('arStatusPill').textContent='KAMERA GECİKMESİ';}
+      if(arFetch)return;
       if(ownPose&&now-lastAr>800){clearPose();arStep='lost';$('markFloor').textContent='Takip bekleniyor';}
       arFetch=true;
       try{
-        const response=await fetch('/ar-input',{cache:'no-store',credentials:'omit',redirect:'error'});
+        const response=await fetch('/ar-input',{signal:AbortSignal.timeout?.(1900),cache:'no-store',credentials:'omit',redirect:'error'});
         const buf=await response.arrayBuffer();
-        if(!arenaLive||token!==arenaToken||buf.byteLength<8||performance.now()-now>175)return;
+        if(!arenaLive||token!==arenaToken||buf.byteLength<8)return;
         const head=new DataView(buf),w=head.getInt32(0,true),h=head.getInt32(4,true);
         if(w<1||h<1||w>512||h>512||buf.byteLength!==8+w*h*4)return;
+        arDataAt=performance.now();
+        if(arDataAt-now>175){$('arStatusPill').textContent='KAMERA GECİKMESİ';return;}
         if(arSource.width!==w||arSource.height!==h){arSource.width=w;arSource.height=h}
         arContext.putImageData(new ImageData(new Uint8ClampedArray(buf,8),w,h),0,0);
         arFrameAt=now;
